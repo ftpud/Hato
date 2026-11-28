@@ -3453,7 +3453,7 @@ dependencies = [
 
 [[package]]
 name = "hato"
-version = "0.1.0"
+version = "0.8.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",

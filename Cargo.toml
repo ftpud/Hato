@@ -1,6 +1,6 @@
 [package]
 name = "hato"
-version = "0.1.0"
+version = "0.8.0"
 edition = "2021"
 description = "Hato: self-modifying native desktop platform (Rust microkernel + hot-swappable TypeScript modules)"
 license = "Apache-2.0"
