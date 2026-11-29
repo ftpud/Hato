@@ -153,7 +153,7 @@ impl PolicyState {
 
     pub fn status_json(&self) -> Value {
         json!({"policy": self.get(), "denials": self.denials.lock().iter().rev().cloned().collect::<Vec<_>>(),
-            "memoryLimitSupported": MEMORY_LIMIT_SUPPORTED})
+            "memoryLimitSupported": MEMORY_LIMIT_SUPPORTED, "memoryLimitScope": crate::host::process::memory_limit_scope()})
     }
 }
 

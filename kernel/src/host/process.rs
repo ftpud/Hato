@@ -94,6 +94,63 @@ fn limit_tree_memory(pid: u32, mb: u64) -> std::io::Result<()> {
     }
 }
 
+/// Linux: a whole-tree memory limit through a transient systemd user scope (cgroup v2), when the
+/// user's systemd manager can create one; otherwise `RLIMIT_AS` per process (see `spawn`).
+#[cfg(target_os = "linux")]
+pub mod cgroup {
+    use std::sync::OnceLock;
+    use std::time::Duration;
+
+    /// `systemd-run --user --scope` works here (checked once with a 64 MiB scope around `true`).
+    pub fn available() -> bool {
+        static AVAILABLE: OnceLock<bool> = OnceLock::new();
+        *AVAILABLE.get_or_init(|| {
+            if std::env::var_os("HATO_NO_CGROUP_LIMITS").is_some() {
+                return false;
+            }
+            let controllers = std::fs::read_to_string("/sys/fs/cgroup/cgroup.controllers").unwrap_or_default();
+            if !controllers.split_whitespace().any(|c| c == "memory") {
+                return false;
+            }
+            let Ok(mut child) = std::process::Command::new("systemd-run").args(prefix_args(64)).arg("true")
+                .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() else { return false };
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            loop {
+                match child.try_wait() {
+                    Ok(Some(status)) => return status.success(),
+                    Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
+                    _ => { let _ = child.kill(); return false; }
+                }
+            }
+        })
+    }
+
+    /// Whether `program` (a path, or a name on PATH) is an existing file: a wrapped program that is
+    /// missing must still fail with ENOENT, not as a failed `systemd-run`.
+    pub fn program_exists(program: &str) -> bool {
+        if program.contains('/') {
+            return std::path::Path::new(program).is_file();
+        }
+        std::env::var_os("PATH").is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
+    }
+
+    /// Arguments before the program: the scope execs it in place (same pid and process group).
+    pub fn prefix_args(mb: u64) -> Vec<String> {
+        ["--user", "--scope", "--quiet", "--collect", "-p"].iter().map(|s| s.to_string())
+            .chain([format!("MemoryMax={mb}M"), "-p".into(), "MemorySwapMax=0".into(), "--".into()])
+            .collect()
+    }
+}
+
+/// How `processMemoryMb` is enforced here: `tree` (Windows job, Linux cgroup), `process`
+/// (`RLIMIT_AS` per process) or `none` (macOS).
+pub fn memory_limit_scope() -> &'static str {
+    if cfg!(windows) { return "tree"; }
+    #[cfg(target_os = "linux")]
+    if cgroup::available() { return "tree"; }
+    if cfg!(target_os = "macos") { "none" } else { "process" }
+}
+
 /// macOS accepts no address-space, data or RSS limit below what a process has already reserved
 /// (hundreds of GB on arm64), so a memory limit cannot be applied there.
 #[cfg(target_os = "macos")]
@@ -108,12 +165,18 @@ pub fn spawn(spec: SpawnSpec) -> HResult<Arc<ProcessRes>> {
     if spec.memory_limit_mb.is_some() && spec.target == Target::Local && spec.persist.is_none() {
         return Err(memory_limit_unsupported());
     }
+    // Linux: a cgroup scope limits the whole tree; RLIMIT_AS is the fallback.
+    #[cfg(target_os = "linux")]
+    let cgroup_mb = spec.memory_limit_mb.filter(|_| spec.target == Target::Local && spec.persist.is_none()
+        && cgroup::available() && cgroup::program_exists(&spec.executable));
+    #[cfg(not(target_os = "linux"))]
+    let cgroup_mb: Option<u64> = None;
     let local = |#[allow(unused_mut)] mut c: std::process::Command| -> HResult<Spawned> {
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
             c.process_group(0);
-            if let Some(mb) = spec.memory_limit_mb {
+            if let Some(mb) = spec.memory_limit_mb.filter(|_| cgroup_mb.is_none()) {
                 let bytes = (mb as libc::rlim_t).saturating_mul(1 << 20);
                 // SAFETY: only async-signal-safe setrlimit between fork and exec.
                 unsafe {
@@ -155,7 +218,15 @@ pub fn spawn(spec: SpawnSpec) -> HResult<Arc<ProcessRes>> {
             local(c)?
         }
         Target::Local => {
-            let mut c = crate::util::command(&spec.executable);
+            let mut c = match cgroup_mb {
+                #[cfg(target_os = "linux")]
+                Some(mb) => {
+                    let mut c = crate::util::command("systemd-run");
+                    c.args(cgroup::prefix_args(mb)).arg(&spec.executable);
+                    c
+                }
+                _ => crate::util::command(&spec.executable),
+            };
             if spec.verbatim_args {
                 #[cfg(windows)]
                 {
@@ -468,12 +539,34 @@ mod memory_limit_tests {
         assert_eq!(roomy["code"], 0, "{roomy}");
     }
 
-    /// The limit really binds: a 64 MiB process cannot allocate 512 MiB.
+    /// The limit really binds: under 64 MiB, 512 MiB is never held. RLIMIT_AS makes the shell fail;
+    /// a cgroup scope has the OOM killer end the allocating child, and the shell may carry on.
     #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn allocation_past_the_limit_fails() {
         let r = run_collect(&limited("head -c 536870912 /dev/zero | { v=$(cat); echo ${#v}; }", 64), None, Duration::from_secs(30), 4096).unwrap();
-        assert_ne!(r["code"], 0);
+        assert!(r["code"] != 0 || r["stdout"].as_str().unwrap_or("").trim() != "536870912", "{r}");
+    }
+
+    /// Linux with a systemd user manager: the program runs in its own scope whose memory.max is the
+    /// limit (covering its children), and a missing program still fails to start.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_limits_the_whole_tree_through_a_cgroup_scope() {
+        if !cgroup::available() {
+            eprintln!("no systemd user scope here: RLIMIT_AS fallback (covered by allocation_past_the_limit_fails)");
+            assert_eq!(memory_limit_scope(), "process");
+            return;
+        }
+        assert_eq!(memory_limit_scope(), "tree");
+        let r = run_collect(&limited("cat /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.max; sh -c 'cut -d: -f3 /proc/self/cgroup'", 96), None, Duration::from_secs(30), 4096).unwrap();
+        let out = r["stdout"].as_str().unwrap();
+        let mut lines = out.lines();
+        assert_eq!(lines.next(), Some((96u64 << 20).to_string().as_str()), "{r}");
+        assert!(lines.next().is_some_and(|cgroup| cgroup.ends_with(".scope")), "a child stays in the scope: {r}");
+        let missing = spawn(SpawnSpec { target: Target::Local, ssh: None, cloud: None, executable: "/nonexistent/program".into(), args: vec![],
+            cwd: "/tmp".into(), env: vec![], env_remove: vec![], login_shell: false, verbatim_args: false, persist: None, memory_limit_mb: Some(96) });
+        assert!(missing.is_err());
     }
 
     /// macOS cannot limit memory: a limited process is refused with a reason, never started unlimited.

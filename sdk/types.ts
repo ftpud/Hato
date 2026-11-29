@@ -358,7 +358,7 @@ export interface DaemonPolicy {
   /** Most live programs / terminals started by plugins. */
   maxProcesses: number;
   maxTerminals: number;
-  /** Per started program, in MiB (Unix: each process; Windows: the program and its children). */
+  /** Per started program, in MiB (see `DaemonPolicyStatus.memoryLimitScope` for what it covers). */
   processMemoryMb: number;
 }
 export interface DaemonPolicyStatus {
@@ -368,6 +368,9 @@ export interface DaemonPolicyStatus {
   /** `false`: the machine's OS cannot enforce `processMemoryMb` (macOS); the daemon saves it as 0.
    *  Absent from older daemons. */
   memoryLimitSupported?: boolean;
+  /** How the limit applies: `tree` (the program and its children: Windows job, Linux cgroup scope),
+   *  `process` (each process alone: Linux without a systemd user manager) or `none` (macOS). Absent from older daemons. */
+  memoryLimitScope?: "tree" | "process" | "none";
 }
 
 export interface CallMeta { caller: string }

@@ -1,0 +1,34 @@
+name: Kernel tests (Linux, macOS)
+# Daemon policy and process limits behave differently per OS (RLIMIT_AS on Linux, refused on
+# macOS, Job Objects on Windows). Headless build: no GUI system libraries needed.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, experimental]
+    paths: ['kernel/**', 'Cargo.toml', 'Cargo.lock', 'build.rs', '.github/workflows/unix-tests.yml']
+  pull_request:
+    paths: ['kernel/**', 'Cargo.toml', 'Cargo.lock', 'build.rs', '.github/workflows/unix-tests.yml']
+permissions:
+  contents: read
+concurrency:
+  group: unix-tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  kernel:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: unix-tests-${{ matrix.os }}
+      - name: Process limits and daemon policy
+        run: |
+          cargo test --locked --no-default-features --lib host::process
+          cargo test --locked --no-default-features --test daemon_policy
+      - name: Kernel library tests
+        run: cargo test --locked --no-default-features --lib
