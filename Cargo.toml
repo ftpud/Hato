@@ -46,6 +46,10 @@ libc = "0.2"
 notify = { version = "=8.2.1", default-features = false, features = ["macos_fsevent"] }
 # HTTPS client for the capability-gated `net.fetch` primitive (OAuth discovery/token exchange).
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
+# `fs.installArchive`: verified .zip / .tar.gz downloads extracted on the workspace machine.
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+tar = { version = "0.4", default-features = false }
+flate2 = "1"
 # Built-in SSH client: one connection per machine, channels in-process (no `ssh`/`wsl.exe` per call).
 # `ring` rather than the default aws-lc-rs, which needs CMake/NASM to cross-build for Windows.
 russh = { version = "0.65.1", default-features = false, features = ["ring", "rsa", "flate2"] }

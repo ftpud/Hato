@@ -28,7 +28,7 @@ export default {
       check("language settings render a Check dependencies button", !!checkButton && !checkButton.disabled);
       await ev("settings", "settingAction", { key: checkButton.key });
       const checked = await until(async () => (await fields())?.find(f => f.key === "checkDependencies" && !f.disabled && /Ready|Missing dependencies/.test(f.description)), 60000);
-      check("Check dependencies reports actual target runtimes", !!checked && checked.description.includes("Python 3"), checked?.description);
+      check("Check dependencies reports actual target runtimes", !!checked && /JDK|Node.js/.test(checked.description), checked?.description);
       const button = await settingButton("installDependencies");
       check("missing dependencies can be installed from Settings", !!button && !button.disabled);
       await ev("settings", "settingAction", { key: button.key });

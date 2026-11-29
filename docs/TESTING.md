@@ -128,6 +128,6 @@ HATO_LANGUAGE_TOOLS_HOME=/tmp/hato-dependency-tools \
 ```
 
 Use fresh directories for a download test; reuse the tool directory to exercise installation reuse.
-It needs Python 3.8+ and network access. Installer unit tests cover hashes, archive containment,
-launcher quoting, missing Java/Node runtime downloads, interrupted-install locks, errors and local/SSH
-routing. Terminal regressions cover full colon-containing tab IDs, closing/reopening, and empty-workspace startup.
+It needs network access and an app built with `fs.installArchive`. Kernel tests (`host::archive`) cover
+hashes, redirects and archive containment; installer tests cover the real `sh` and PowerShell probes,
+launcher quoting, JDK/Node.js download selection, errors and local/SSH routing. Terminal regressions cover full colon-containing tab IDs, closing/reopening, and empty-workspace startup.

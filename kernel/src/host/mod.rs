@@ -18,4 +18,5 @@ pub mod streams;
 pub mod surface;
 
 pub mod watch;
+pub mod archive;
 pub mod websocket;

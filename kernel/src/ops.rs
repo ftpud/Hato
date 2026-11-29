@@ -406,6 +406,63 @@ fn dispatch(k: &Arc<Kernel>, gen: &Arc<Generation>, op: &str, args: &Value) -> H
             let handle = k.handles.insert("process", owner, format!("watch {real}"), p);
             Ok(json!({"handle": handle}))
         }
+        "fs.installArchive" => {
+            // Download, verify and extract on the grant's machine (see host/archive.rs).
+            gen.caps.require("net.fetch")?;
+            let g = grant(k, gen, args)?;
+            if !g.write || g.kind != ScopeKind::Fs {
+                return Err(HostError::denied("installing an archive requires a writable file grant"));
+            }
+            let url = arg_str(args, "url")?;
+            let audit_url = crate::host::http::check_url(url)?;
+            let sha256 = arg_str(args, "sha256")?;
+            if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err(HostError::invalid("sha256 must be 64 hex characters"));
+            }
+            let ssh = ssh_for(k, &g.target);
+            if cloud_for(k, &g)?.is_some() {
+                return Err(HostError::new("ENOTSUP", "installing archives on Cloud machines is not supported yet"));
+            }
+            let be = hfs::backend(&g, ssh.clone(), None)?;
+            let real = hfs::resolve(&g, &be, arg_str(args, "path")?, false)?;
+            if real.trim_end_matches(['/', '\\']) == g.root.trim_end_matches(['/', '\\']) {
+                return Err(HostError::invalid("the destination must be a directory inside the grant, not its root"));
+            }
+            if g.target == Target::Local && protected(k, &real) {
+                return Err(HostError::denied("path is inside kernel-protected application state"));
+            }
+            let bin = if let Some(master) = &ssh {
+                gen.caps.require("remote.daemon")?;
+                ensure_daemon(k, gen, Some(master))?.bin
+            } else { std::env::current_exe()?.to_string_lossy().into_owned() };
+            let mut argv: Vec<String> = ["daemon", "install-archive", "--url", url, "--sha256", sha256, "--dest", &real].iter().map(|s| s.to_string()).collect();
+            if args.get("flatten").and_then(Value::as_bool) == Some(true) { argv.push("--flatten".into()); }
+            let p = process::spawn(SpawnSpec {
+                target: g.target.clone(), ssh, cloud: None, executable: bin, args: argv, cwd: g.root.clone(),
+                env: vec![], env_remove: vec![], login_shell: false, verbatim_args: false, persist: None, memory_limit_mb: None,
+            })?;
+            let timeout = args.get("timeoutMs").and_then(Value::as_u64).unwrap_or(20 * 60_000).min(60 * 60_000);
+            let out = process::run_collect(&p, None, Duration::from_millis(timeout), 64 * 1024)?;
+            let code = out["code"].as_i64();
+            let result = if code == Some(0) { "ok" } else { "failed" };
+            k.audit.record(owner, gen.gen_id, op, &format!("{audit_url} → {real}"), result, None);
+            match code {
+                Some(0) => {
+                    let line = out["stdout"].as_str().unwrap_or("").lines().rev().find(|l| l.starts_with('{')).unwrap_or("{}");
+                    let mut v: Value = serde_json::from_str(line).unwrap_or_else(|_| json!({}));
+                    v["path"] = json!(real);
+                    Ok(json!({"path": real, "bytes": v["bytes"]}))
+                }
+                // An older daemon binary without the subcommand prints its usage and exits 2.
+                Some(2) if out["stderr"].as_str().is_some_and(|e| e.contains("usage: hato daemon")) =>
+                    Err(HostError::new("EUNSUPPORTED", "the Hato daemon on this machine is too old to install archives; restart it (Remote runtime → upgrade)")),
+                _ => {
+                    let err = out["stderr"].as_str().unwrap_or("").trim();
+                    let msg = err.strip_prefix("hato daemon install-archive: ").unwrap_or(err);
+                    Err(HostError::new("EINSTALL", if msg.is_empty() { format!("archive installation failed (exit {code:?})") } else { msg.chars().take(2000).collect() }))
+                }
+            }
+        }
         "fs.stat" | "fs.list" | "fs.read" | "fs.realpath" => {
             let g = grant(k, gen, args)?;
             if !matches!(g.kind, ScopeKind::Fs | ScopeKind::Source) {
@@ -1755,7 +1812,8 @@ fn request_grant(k: &Arc<Kernel>, gen: &Arc<Generation>, args: &Value) -> HResul
                         }
                     }
                     c.master.ensure_alive()?;
-                    let n = normalize_posix(root).ok_or_else(|| HostError::invalid("remote root must be an absolute path"))?;
+                    // Windows OpenSSH hosts: `C:/x` is accepted as the server's `/C:/x`.
+                    let n = normalize_posix(&crate::host::sftp::to_wire(root)).ok_or_else(|| HostError::invalid("remote root must be an absolute path"))?;
                     let sftp = c.master.sftp()?;
                     let real = sftp.realpath(&n)?;
                     let a = sftp.stat(&real)?;

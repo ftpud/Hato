@@ -213,10 +213,14 @@ pub fn main(args: &[String]) -> i32 {
         "pty-attach" => client::pty_attach(&home, &a),
         "proc-attach" => client::proc_attach(&home, &a),
         "watch" => match a.get("path") { Some(path) => crate::host::watch::run(path, !a.has("non-recursive"), &a.all("exclude")), None => Err(anyhow::anyhow!("missing --path")) },
+        "install-archive" => match (a.get("url"), a.get("sha256"), a.get("dest")) {
+            (Some(url), Some(sha256), Some(dest)) => crate::host::archive::run(&crate::host::archive::Request { url, sha256, dest: std::path::Path::new(dest), flatten: a.has("flatten") }),
+            _ => Err(anyhow::anyhow!("--url, --sha256 and --dest are required")),
+        },
         "bridge" => client::bridge(&home, &a),
         "forward" => crate::host::relay::serve_stdio(),
         _ => {
-            eprintln!("usage: hato daemon <serve|ensure|features|ctl|ctl-stream|stop|status|pty-attach|proc-attach|bridge|watch|forward> [--dir DIR] …");
+            eprintln!("usage: hato daemon <serve|ensure|features|ctl|ctl-stream|stop|status|pty-attach|proc-attach|bridge|watch|install-archive|forward> [--dir DIR] …");
             return 2;
         }
     };

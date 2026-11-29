@@ -12,8 +12,8 @@ places:
 
 * Windows 10 version 1903 or later, or Windows 11 (64-bit x86), with Direct3D 11.
 * For native projects: [Git for Windows](https://git-scm.com/download/win) for Git features, Node.js/npm for ACP
-  adapters and TypeScript tooling, and Python 3 (`python` or the `py` launcher) for automatic language-server and
-  debugger installation. PowerShell 7 is used when installed; Windows PowerShell 5.1 otherwise.
+  adapters and TypeScript tooling, and Python 3 (`python` or the `py` launcher) for the Java debugger relay.
+  Language-server dependencies install without Python. PowerShell 7 is used when installed; Windows PowerShell 5.1 otherwise.
 * For WSL projects: WSL with at least one distribution (`wsl --install`). In that distribution:
   * `git`, and the `openssh-sftp-server` package, which Hato uses for file access (often already present).
 * SSH projects need no WSL: Hato has its own SSH client. It uses the Windows side's `%USERPROFILE%\.ssh` (keys and

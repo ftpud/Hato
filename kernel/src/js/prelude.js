@@ -168,6 +168,7 @@
         read: (grant, path, limitBytes) => call("fs.read", { grant, path, limitBytes }),
         writeAtomic: (grant, path, text, opts) => call("fs.writeAtomic", { grant, path, text, reason: opts && opts.reason, mode: opts && opts.mode }),
         mkdir: (grant, path) => call("fs.mkdir", { grant, path }),
+        installArchive: (grant, path, opts) => call("fs.installArchive", { grant, path, url: opts && opts.url, sha256: opts && opts.sha256, flatten: !!(opts && opts.flatten), timeoutMs: opts && opts.timeoutMs }),
       },
       process: {
         spawn: (grant, request) => call("process.spawn", { grant, request }),

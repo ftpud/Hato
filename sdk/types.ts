@@ -116,6 +116,12 @@ export interface NativeHost {
     /** Save a scoped file to a user-selected local path. */
     exportFile(grant: Handle, path: string): Promise<{ bytes: number } | null>;
     mkdir(grant: Handle, path: string): Promise<{ path: string }>;
+    /** Download a `.zip` / `.tar.gz` over HTTPS on the grant's machine, verify its SHA-256, extract
+     *  it and replace `path` (a directory inside a writable fs grant, not its root) with the result.
+     *  `flatten` unwraps a single top-level directory. Needs `net.fetch`; over SSH also
+     *  `remote.daemon` (runs the uploaded daemon binary). Errors: EINSTALL (download, checksum or
+     *  archive problem), EUNSUPPORTED (daemon binary too old). */
+    installArchive(grant: Handle, path: string, opts: { url: string; sha256: string; flatten?: boolean; timeoutMs?: number }): Promise<{ path: string; bytes: number }>;
   };
   process: {
     spawn(grant: Handle, request: SpawnRequest): Promise<{ handle: Handle; pid: number; machineId: string }>;

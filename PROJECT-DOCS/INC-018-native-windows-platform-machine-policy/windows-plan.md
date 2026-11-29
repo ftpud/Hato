@@ -131,15 +131,19 @@ note?: string }`; status comes from the smoke test, never from assumptions.
       _Done:_ agent-runner only; it needs the daemon, which is not on Windows yet.
 
 ## Phase 4 — Language servers & runtimes
-- [ ] **[N]** Reusable primitive: HTTPS download → sha256 verify → extract `.zip`/`.tar.gz` into a granted dir ([#6](https://github.com/ftpud/Hato/issues/6))
+- [x] **[N]** Reusable primitive: HTTPS download → sha256 verify → extract `.zip`/`.tar.gz` into a granted dir ([#6](https://github.com/ftpud/Hato/issues/6))
       (contract in `sdk/types.ts`).
-      _Interim:_ the Python installer now supports Windows x64 (zip, `.exe`, `.cmd` wrappers, safe lock); Python is
-      still required. The download must run on the workspace machine, so for SSH this primitive belongs in the daemon.
-- [ ] **[M]** Rewrite `language-service` dependency installer in TypeScript on that primitive (removes Python ([#7](https://github.com/ftpud/Hato/issues/7))
+      _Done:_ `fs.installArchive(grant, path, {url, sha256, flatten})` runs `hato daemon install-archive` on the grant's
+      machine (this executable locally, the uploaded daemon over SSH): each redirect re-validated, SHA-256 checked before
+      unpacking, entries and links confined, size caps, swapped in over the old copy (`kernel/src/host/archive.rs`).
+      Needs `net.fetch` and a writable fs grant; Cloud targets are refused for now. Needs an app rebuild and new `hatod`.
+- [x] **[M]** Rewrite `language-service` dependency installer in TypeScript on that primitive (removes Python ([#7](https://github.com/ftpud/Hato/issues/7))
       requirement on all platforms); Windows URLs: Adoptium `os=windows` zip, Node `win-x64.zip`;
       root `%LOCALAPPDATA%\Hato\language-tools`; `bin\java.exe`, `node.exe`.
-- [ ] **[M]** jdtls: launch `java -jar …launcher.jar -configuration config_win` instead of `jdtls.bat`. ([#8](https://github.com/ftpud/Hato/issues/8))
-      _Interim:_ a `.cmd` wrapper runs jdtls's Python launcher (which picks `config_win`).
+      _Done:_ `dependency-installer.ts`: one `sh` / PowerShell probe (tools root, platform, runtimes and versions);
+      policy in TypeScript; a write grant on the tools folder only, requested when installing.
+- [x] **[M]** jdtls: launch `java -jar …launcher.jar -configuration config_win` instead of `jdtls.bat`. ([#8](https://github.com/ftpud/Hato/issues/8))
+      _Done:_ the wrapper runs `java … -jar plugins/org.eclipse.equinox.launcher_*.jar -configuration config_<os>[_arm]`.
 - [x] **[M]** typescript-language-server via resolved shim (`node.exe …cli.mjs --stdio`).
 - [x] **[M]** LSP URI mapping: `C:/x` ↔ `file:///c%3A/x`, case-insensitive compare; tests for definition/ ([#9](https://github.com/ftpud/Hato/issues/9))
       references/diagnostics/rename round-trips.
@@ -170,6 +174,9 @@ note?: string }`; status comes from the smoke test, never from assumptions.
 - [ ] **[N]** SFTP on Windows OpenSSH: path form `/C:/…` ↔ `C:/…`. ([#13](https://github.com/ftpud/Hato/issues/13))
       _Partly:_ `quoting::windows_native_path` maps `/C:/x` → `C:/x` for commands; SFTP keeps the server's
       `/C:/…` form, which the kernel's POSIX grant paths accept. Module-facing `C:/…` needs #11.
+      _Input side done:_ `sftp::to_wire` sends drive paths (`C:/x`, backslash form, `C:`) as `/C:/x` in every SFTP
+      request, and SSH grant roots and remote joins accept them. Paths the kernel returns stay `/C:/…`; returning the
+      drive form waits for #11. Not yet run against a Windows OpenSSH server.
 - [ ] Build: `x86_64-pc-windows-gnu` daemon bundled (x64 only). ([#14](https://github.com/ftpud/Hato/issues/14))
 
 ## Phase 6 — Tests, packaging, docs
