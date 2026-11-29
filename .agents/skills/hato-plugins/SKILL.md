@@ -22,12 +22,14 @@ hato-plugins/
     ├── service-flows.md             Workspace, persistence, Files/Git, terminal and AI wiring
     ├── visual-review.md             Offscreen panel snapshots, window screenshot helper, UI design checks
     ├── workflow-blocks.md           Plugin-defined workflow blocks: manifest, methods, runner API
-    └── native-and-remote.md         Host broker, streams, watchers, SSH and daemon boundaries
+    ├── native-and-remote.md         Host broker, streams, watchers, SSH and daemon boundaries
+    └── troubleshooting.md           Logs, state/version truth, approval and hot-swap investigation
 ```
 
 Read only the branches needed for the current task:
 
 - Finding an owner or tracing behavior: [architecture](references/architecture.md).
+- Diagnosing a plugin/update/approval/hot-swap problem: [troubleshooting](references/troubleshooting.md).
 - Building, adding a module, or making a running app use edits: [build and reload](references/build-and-reload.md).
 - Marketplace packaging, installing/updating/running optional plugins, or publishing a catalogue:
   [marketplace](references/marketplace.md).
