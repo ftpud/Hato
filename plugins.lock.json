@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
   "branch": "experimental",
-  "revision": "07cafc5d0f79e304734ace228933aa3db717cfd7",
-  "baseUrl": "https://raw.githubusercontent.com/ftpud/Hato-plugins/07cafc5d0f79e304734ace228933aa3db717cfd7/",
+  "revision": "01520a83a95d03df71dac7431ff7bc3dbdd07928",
+  "baseUrl": "https://raw.githubusercontent.com/ftpud/Hato-plugins/01520a83a95d03df71dac7431ff7bc3dbdd07928/",
   "modules": [
     {
       "id": "persistence",
       "kind": "service",
       "manifest": {
-        "path": "packages/foundation/0.1.69/persistence/manifest.json",
-        "sha256": "10b6246027f7cdbf0db6ee67eba49dca39332f4365d0bbe50a51ad260883459c"
+        "path": "packages/foundation/0.1.71/persistence/manifest.json",
+        "sha256": "4d029445d66657224117f4942a765d3b399395dba26962ec80850ff9f78cc811"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.69/persistence/dist/persistence.mjs",
+        "path": "packages/foundation/0.1.71/persistence/dist/persistence.mjs",
         "sha256": "65c8f072de4684cf3b9653713eb087b1104cb0d52f80505bd50a9eba9c574fdb"
       }
     },
@@ -20,11 +20,11 @@
       "id": "workspace",
       "kind": "service",
       "manifest": {
-        "path": "packages/foundation/0.1.69/workspace/manifest.json",
-        "sha256": "3f98cad2ba3a5559b7fe74ac86d1eef36e579e7991d89366ad0c8813aa285ea8"
+        "path": "packages/foundation/0.1.71/workspace/manifest.json",
+        "sha256": "e0b3c858e9586406c4e6622a5232a6a60d86c6203eeb3ba220c507e52651d0b9"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.69/workspace/dist/workspace.mjs",
+        "path": "packages/foundation/0.1.71/workspace/dist/workspace.mjs",
         "sha256": "2ee50100da7baefe1c41e67847356c334cf5ff29972d8642ba8cf7b1926a73db"
       }
     },
@@ -32,11 +32,11 @@
       "id": "projects",
       "kind": "service",
       "manifest": {
-        "path": "packages/foundation/0.1.69/projects/manifest.json",
-        "sha256": "5e25a5a5bcd425607def5efd358e0b5602e3b46d2d3fe6612beaa51bab8e34c5"
+        "path": "packages/foundation/0.1.71/projects/manifest.json",
+        "sha256": "a10b1561b2814bb3e46c6a1cc7944619c47eb980d7e2c9a1b00231d3041554f5"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.69/projects/dist/projects.mjs",
+        "path": "packages/foundation/0.1.71/projects/dist/projects.mjs",
         "sha256": "bbbd0cf69478708230546bd1c78e6811c128618313eb0759825bfdd376f9c6f5"
       }
     },
@@ -44,23 +44,23 @@
       "id": "files",
       "kind": "service",
       "manifest": {
-        "path": "packages/foundation/0.1.69/files/manifest.json",
-        "sha256": "ef750a6b1ba90e2711502dabb657536b4e31a6990711d30070c26c71f81e1912"
+        "path": "packages/foundation/0.1.71/files/manifest.json",
+        "sha256": "2b3eca7d95d177d626da2fafa88b329c59c6a30033bf0648c2727b3816f93fcf"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.69/files/dist/files.mjs",
-        "sha256": "d2a8b1c54c5d2ea2512576753cd38e2c5f41d89e12844176c45a80fef2b7b2de"
+        "path": "packages/foundation/0.1.71/files/dist/files.mjs",
+        "sha256": "97b3b0ea79d7aa2b1f0d03b04c2984bb4eb84e8b96ac8f438c250ec193b13ac6"
       }
     },
     {
       "id": "terminals",
       "kind": "service",
       "manifest": {
-        "path": "packages/foundation/0.1.69/terminals/manifest.json",
-        "sha256": "20af42d716430f5368918ce18c54c14a46c44473ac99beaaa565d5566c9c7415"
+        "path": "packages/foundation/0.1.71/terminals/manifest.json",
+        "sha256": "d84ecf8e35120fe5e528aa22f50f5d4e667c847f66488f03daf1af9b0c939efb"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.69/terminals/dist/terminals.mjs",
+        "path": "packages/foundation/0.1.71/terminals/dist/terminals.mjs",
         "sha256": "7beedec274546e27976ce1838d3f42c7fbbe93ac17886b4f5feaadda7fefc2bd"
       }
     },
@@ -68,11 +68,11 @@
       "id": "workspace-layout",
       "kind": "ui",
       "manifest": {
-        "path": "packages/foundation/0.1.69/workspace-layout/manifest.json",
-        "sha256": "baccdcbad838672770a15c5168ddaaa76e744aff8a4babba519500abaef28037"
+        "path": "packages/foundation/0.1.71/workspace-layout/manifest.json",
+        "sha256": "d8886356fd3f39a185d4d8599daa50018b9efe4aefc4648e372da4b25f1e0fa8"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.69/workspace-layout/dist/workspace-layout.mjs",
+        "path": "packages/foundation/0.1.71/workspace-layout/dist/workspace-layout.mjs",
         "sha256": "10715f500eb7e23ddac315eba90e9e180f459578fa391b46d1c54bb9929809b7"
       }
     },
@@ -80,23 +80,23 @@
       "id": "settings",
       "kind": "ui",
       "manifest": {
-        "path": "packages/foundation/0.1.69/settings/manifest.json",
-        "sha256": "7cd1b08523f84d09629b8bbb166ee47210e6eca4e08812a65f9d06a5d536bbb0"
+        "path": "packages/foundation/0.1.71/settings/manifest.json",
+        "sha256": "06deed7f4b479940266adf12afac52636e9fb9c84106d5b3c36daa4e67941945"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.69/settings/dist/settings.mjs",
-        "sha256": "3cc50dfb434b5c4942d27c9e414ecbba094d60831e05ff530c9bb7f5eb213ec6"
+        "path": "packages/foundation/0.1.71/settings/dist/settings.mjs",
+        "sha256": "dbca269c81637cc8437d312d1c5b4595eee84fd37ff173e41666f0cd5c2cb475"
       }
     },
     {
       "id": "module-dev",
       "kind": "service",
       "manifest": {
-        "path": "packages/foundation/0.1.69/module-dev/manifest.json",
-        "sha256": "76d06c87288da9e91d60fb4a7347d25367bd3783c050629bd8e5c97f07671b4a"
+        "path": "packages/foundation/0.1.71/module-dev/manifest.json",
+        "sha256": "9fa3fff8531485377367d6f7cf957418f3cea303004dfb27f912e91ba321f359"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.69/module-dev/dist/module-dev.mjs",
+        "path": "packages/foundation/0.1.71/module-dev/dist/module-dev.mjs",
         "sha256": "2f4012665097f46a08db6bf352ededd4289dd34a9b0ca419e203ff7148549714"
       }
     },
@@ -104,35 +104,35 @@
       "id": "explorer",
       "kind": "ui",
       "manifest": {
-        "path": "packages/foundation/0.1.69/explorer/manifest.json",
-        "sha256": "20de427ac613aeaeea14b47c15f9486f934044b00e9199af45b6baf68ec5f8fe"
+        "path": "packages/foundation/0.1.71/explorer/manifest.json",
+        "sha256": "56423a20ecfe3365467f8064c21a1e30df4c8b370ed51a42ede17a6e2cab83d7"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.69/explorer/dist/explorer.mjs",
-        "sha256": "01f128d8a3d0d45f9f1026377d739df8375deab38d7293039d77e8042e7ba037"
+        "path": "packages/foundation/0.1.71/explorer/dist/explorer.mjs",
+        "sha256": "61f263325281e5c6659911c31bf7e5f117b3446c35c505ebd0765567bb75f934"
       }
     },
     {
       "id": "viewer",
       "kind": "ui",
       "manifest": {
-        "path": "packages/foundation/0.1.69/viewer/manifest.json",
-        "sha256": "809ea6e061b0fcfc09bf6aea3b4b87047c870d4368122d5349c01ff2d092e75e"
+        "path": "packages/foundation/0.1.71/viewer/manifest.json",
+        "sha256": "1a74df6290d956ed563ea72fb3437f26465b083e249440aaa3174ed3d05f47a5"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.69/viewer/dist/viewer.mjs",
-        "sha256": "d3201f658ed4fae30d132120ef69aed1b417afdbc935c4e91b42dc743604459f"
+        "path": "packages/foundation/0.1.71/viewer/dist/viewer.mjs",
+        "sha256": "750783ecca717b11dc768729c99bd7e2b3603e5d5d5ae871cfe5b2a22d6c95f8"
       }
     },
     {
       "id": "terminal-panel",
       "kind": "ui",
       "manifest": {
-        "path": "packages/foundation/0.1.69/terminal-panel/manifest.json",
-        "sha256": "75503cf943abf26c049851566251b14de7ea1bc94427aa7ba490c513fde400ec"
+        "path": "packages/foundation/0.1.71/terminal-panel/manifest.json",
+        "sha256": "fe97349347e615bcb958331a53061021fd12503eaf117cc4de3e6b36451af537"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.69/terminal-panel/dist/terminal-panel.mjs",
+        "path": "packages/foundation/0.1.71/terminal-panel/dist/terminal-panel.mjs",
         "sha256": "b6adcbc50d9fdb4d5d541435ab7006539c4ec4a57eadc9c7b7a975650758b714"
       }
     },
@@ -140,11 +140,11 @@
       "id": "projects-panel",
       "kind": "ui",
       "manifest": {
-        "path": "packages/foundation/0.1.69/projects-panel/manifest.json",
-        "sha256": "8f665496f97f72eca28b0586538f7e00b3fdd7390b21aec7fac04e7878a349f6"
+        "path": "packages/foundation/0.1.71/projects-panel/manifest.json",
+        "sha256": "4e54cc6556900cc8403d608950cc012aa55a40821a2ba0bf8cda37a0671c9ab1"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.69/projects-panel/dist/projects-panel.mjs",
+        "path": "packages/foundation/0.1.71/projects-panel/dist/projects-panel.mjs",
         "sha256": "fec94b43763f1c3e25c406fa66bc815490105e8eff4a59a4eb5cf92cdaf502f7"
       }
     },
@@ -152,11 +152,11 @@
       "id": "left-sidebar",
       "kind": "ui",
       "manifest": {
-        "path": "packages/foundation/0.1.69/left-sidebar/manifest.json",
-        "sha256": "95eac28ecbc037bd1025b3bbafd2e7f5c3de600a1640d710d78bc0bacddf204a"
+        "path": "packages/foundation/0.1.71/left-sidebar/manifest.json",
+        "sha256": "bf87dac4733201eb9f890a4c103d5aba8d9b663a1a9f2f60b96ee5ce35b21ac2"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.69/left-sidebar/dist/left-sidebar.mjs",
+        "path": "packages/foundation/0.1.71/left-sidebar/dist/left-sidebar.mjs",
         "sha256": "160cd412737fbf5c7862db26b6cf73c88e5225d748be11351ac4b2a66f18a706"
       }
     },
@@ -164,11 +164,11 @@
       "id": "sidebar",
       "kind": "ui",
       "manifest": {
-        "path": "packages/foundation/0.1.69/sidebar/manifest.json",
-        "sha256": "1bac6aa2bbbefa33fd50d54bac9fa5e3711a8d5f57bba2954bc05d731f9de600"
+        "path": "packages/foundation/0.1.71/sidebar/manifest.json",
+        "sha256": "b33da9297b0c3f67df450fe33fedc9cc07ff3b40138b41d0076808577e611787"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.69/sidebar/dist/sidebar.mjs",
+        "path": "packages/foundation/0.1.71/sidebar/dist/sidebar.mjs",
         "sha256": "aee1d1a5534b06bcbbab9c782a3314eb902e001b7c9bf9ccb2d2be5e2c06bf2e"
       }
     },
@@ -176,23 +176,23 @@
       "id": "acp",
       "kind": "service",
       "manifest": {
-        "path": "packages/core-acp/0.1.26/acp/manifest.json",
-        "sha256": "067df54324282bac21d4de4b5953b24b591c662fc4e5637f89c93adaedcbeed5"
+        "path": "packages/core-acp/0.1.27/acp/manifest.json",
+        "sha256": "af4c33ffe10b4c9de3265bbeba5343cb6990595dbdd34e6935207c4d2052d4d5"
       },
       "bundle": {
-        "path": "packages/core-acp/0.1.26/acp/dist/acp.mjs",
-        "sha256": "5a8b4e6b75956b7c445959b0a91d11f6196ab4b1beadf9f11d542632320971a3"
+        "path": "packages/core-acp/0.1.27/acp/dist/acp.mjs",
+        "sha256": "31ad73904672b6096ac6b2de110d81571476df509253f19f977a26120bba7eb7"
       }
     },
     {
       "id": "ai-sessions",
       "kind": "service",
       "manifest": {
-        "path": "packages/core-acp/0.1.26/ai-sessions/manifest.json",
-        "sha256": "b183367ee208b755e63231562e748d46e6411cae6d9fbe81c838d95363b4488a"
+        "path": "packages/core-acp/0.1.27/ai-sessions/manifest.json",
+        "sha256": "9d8e9f7133fafcd72fde65770fd1b8dd2f84b9ae7032486cb5ee453087bd5c8e"
       },
       "bundle": {
-        "path": "packages/core-acp/0.1.26/ai-sessions/dist/ai-sessions.mjs",
+        "path": "packages/core-acp/0.1.27/ai-sessions/dist/ai-sessions.mjs",
         "sha256": "fb9e88256e4b0629c3493d88783ba28c77f2c35afdfe57a94076bf113a89bbb4"
       }
     },
@@ -200,11 +200,11 @@
       "id": "ai",
       "kind": "ui",
       "manifest": {
-        "path": "packages/core-acp/0.1.26/ai/manifest.json",
-        "sha256": "e5740b17a643c3b1a3330f50c5cb6e948005ba8081f76f017c507cd187dedee3"
+        "path": "packages/core-acp/0.1.27/ai/manifest.json",
+        "sha256": "b8a6539e5164a42de512a8ea2152e2564fe327b730d61c9db97b92602e0a4593"
       },
       "bundle": {
-        "path": "packages/core-acp/0.1.26/ai/dist/ai.mjs",
+        "path": "packages/core-acp/0.1.27/ai/dist/ai.mjs",
         "sha256": "085363b451bd212a9d075a6387fabc5e759d7c145a734533156e4b77fca0615d"
       }
     },
@@ -212,11 +212,11 @@
       "id": "internal-mcp",
       "kind": "service",
       "manifest": {
-        "path": "packages/core-acp/0.1.26/internal-mcp/manifest.json",
-        "sha256": "afe8521473f32637299ac5f4711f5e156daf99dc0542bc0aaabe227ec050dd88"
+        "path": "packages/core-acp/0.1.27/internal-mcp/manifest.json",
+        "sha256": "762c63326d10487244c68837e1e7013a7287eaf6d81c81b92fa27488ef133d22"
       },
       "bundle": {
-        "path": "packages/core-acp/0.1.26/internal-mcp/dist/internal-mcp.mjs",
+        "path": "packages/core-acp/0.1.27/internal-mcp/dist/internal-mcp.mjs",
         "sha256": "c89ae44b747c2f5564c9b1d3fa2cf5f5c59a1dd963840948a37dc0dc9c88032a"
       }
     },
@@ -224,11 +224,11 @@
       "id": "internal-local-mcp",
       "kind": "service",
       "manifest": {
-        "path": "packages/core-acp/0.1.26/internal-local-mcp/manifest.json",
-        "sha256": "285801f452fbf923ba99f8ff3c80dbe30a369e0cc4cb15fb6a98ee6deb68d485"
+        "path": "packages/core-acp/0.1.27/internal-local-mcp/manifest.json",
+        "sha256": "cc71fa54001b133b8edda9041a5f9d1b88c5c0cd14e55d511f2cd525234fda3f"
       },
       "bundle": {
-        "path": "packages/core-acp/0.1.26/internal-local-mcp/dist/internal-local-mcp.mjs",
+        "path": "packages/core-acp/0.1.27/internal-local-mcp/dist/internal-local-mcp.mjs",
         "sha256": "6219d4300ac0f4222dc8e121906b78b038945dd12a5d64714af1e7138aeace45"
       }
     },
@@ -236,11 +236,11 @@
       "id": "mcp-auth",
       "kind": "service",
       "manifest": {
-        "path": "packages/core-acp/0.1.26/mcp-auth/manifest.json",
-        "sha256": "6446d121343ee42503d4d75f3953c962581d8fd7e59b61ab91e9ded6be7257a0"
+        "path": "packages/core-acp/0.1.27/mcp-auth/manifest.json",
+        "sha256": "484a44dead0941fb276286d43c65dff6ebcf8846d7d539608b18da84ec5fe875"
       },
       "bundle": {
-        "path": "packages/core-acp/0.1.26/mcp-auth/dist/mcp-auth.mjs",
+        "path": "packages/core-acp/0.1.27/mcp-auth/dist/mcp-auth.mjs",
         "sha256": "4cfb2cb59e29169d5f5bd7139b242600f404edc504c7ac40b4e9cb2dc74b59dd"
       }
     },
@@ -248,11 +248,11 @@
       "id": "mcp-panel",
       "kind": "ui",
       "manifest": {
-        "path": "packages/core-acp/0.1.26/mcp-panel/manifest.json",
-        "sha256": "40802726b072137b603572a393d07118c1994d06f45b6614d2a0a38349f82406"
+        "path": "packages/core-acp/0.1.27/mcp-panel/manifest.json",
+        "sha256": "9f0ff3e4cbc7efe99ff4eb55619892bde94132e050e8bc6ec8e371ce1589a619"
       },
       "bundle": {
-        "path": "packages/core-acp/0.1.26/mcp-panel/dist/mcp-panel.mjs",
+        "path": "packages/core-acp/0.1.27/mcp-panel/dist/mcp-panel.mjs",
         "sha256": "623924e10723b8ccb407d470012b9a6efd96b51cf511552c4220776f32cc2475"
       }
     },
@@ -260,11 +260,11 @@
       "id": "prompt-history",
       "kind": "ui",
       "manifest": {
-        "path": "packages/core-acp/0.1.26/prompt-history/manifest.json",
-        "sha256": "b99a3e236ba9761bcf2b33e25278271519de07fab15897264dffccd165235e0b"
+        "path": "packages/core-acp/0.1.27/prompt-history/manifest.json",
+        "sha256": "1b547d2038cf181ec0b6ec79f1690d1066cc1ec2a0526118b3058c0afefe2abc"
       },
       "bundle": {
-        "path": "packages/core-acp/0.1.26/prompt-history/dist/prompt-history.mjs",
+        "path": "packages/core-acp/0.1.27/prompt-history/dist/prompt-history.mjs",
         "sha256": "8ac6058907f6eacb971cce36291b14e871f139206eeb454ed5d5d4aa00c50a03"
       }
     },
@@ -272,23 +272,23 @@
       "id": "git",
       "kind": "service",
       "manifest": {
-        "path": "packages/git/0.1.21/git/manifest.json",
-        "sha256": "e884ddedadc1f8597b74929b28cf194bd41637878e73d60255bc5c486d6c02b4"
+        "path": "packages/git/0.1.22/git/manifest.json",
+        "sha256": "5706c9d57419841fac8f8838f75b62c9d8d563a8f48bd63fcd753ba3c61608f6"
       },
       "bundle": {
-        "path": "packages/git/0.1.21/git/dist/git.mjs",
-        "sha256": "05bf4cc19a0bbe50b4ec2da7a1d2a92678079639de8cef869bdeb4e561c99c6c"
+        "path": "packages/git/0.1.22/git/dist/git.mjs",
+        "sha256": "623af19338b4dddca26020a83c48536a7ce414283c956f8eec7ee49a82763070"
       }
     },
     {
       "id": "git-panel",
       "kind": "ui",
       "manifest": {
-        "path": "packages/git/0.1.21/git-panel/manifest.json",
-        "sha256": "622346cb4dddf02fb8f469216a2d43bdb99824150ef60080806e5b4ea6539de0"
+        "path": "packages/git/0.1.22/git-panel/manifest.json",
+        "sha256": "fd0c2d282893ef6e2987195bc709423b1c6a17b241e98012ffe8fd882a1c9585"
       },
       "bundle": {
-        "path": "packages/git/0.1.21/git-panel/dist/git-panel.mjs",
+        "path": "packages/git/0.1.22/git-panel/dist/git-panel.mjs",
         "sha256": "a78515e3dd954d372ebfa6b7f2d2e8649ed5f4047fc613c33d3ba959a0f544c8"
       }
     },
@@ -296,11 +296,11 @@
       "id": "git-branch",
       "kind": "ui",
       "manifest": {
-        "path": "packages/git/0.1.21/git-branch/manifest.json",
-        "sha256": "d23fabb9600aa3e16020bd87cd376a59ca507f97a51c1d885258fa711f2309ed"
+        "path": "packages/git/0.1.22/git-branch/manifest.json",
+        "sha256": "7d606ec45ec0bca6b67385c50712e19d7c86e1565fde25bdbf34f69bee329e83"
       },
       "bundle": {
-        "path": "packages/git/0.1.21/git-branch/dist/git-branch.mjs",
+        "path": "packages/git/0.1.22/git-branch/dist/git-branch.mjs",
         "sha256": "54f6e1c3c7dbb07a55ae09a1df6b03b481fafc693004b148d9b6e7b8c5ce3765"
       }
     },
@@ -308,11 +308,11 @@
       "id": "git-changes",
       "kind": "ui",
       "manifest": {
-        "path": "packages/git/0.1.21/git-changes/manifest.json",
-        "sha256": "ea788c36a25aed249926ec86f5b747d3ce07fc38379d64e9408f3c2c1bd00f87"
+        "path": "packages/git/0.1.22/git-changes/manifest.json",
+        "sha256": "02c52838a8328ddbb4955d095295f888de5aa9bc97485a6e96901543fcce8cfb"
       },
       "bundle": {
-        "path": "packages/git/0.1.21/git-changes/dist/git-changes.mjs",
+        "path": "packages/git/0.1.22/git-changes/dist/git-changes.mjs",
         "sha256": "914e893fb8c832ab060fad73164c5cc903ef7e587b987a494b593ad7d7e1d81b"
       }
     },
@@ -320,23 +320,23 @@
       "id": "git-tasks",
       "kind": "service",
       "manifest": {
-        "path": "packages/git/0.1.21/git-tasks/manifest.json",
-        "sha256": "89cef0ffe4918f91122c57c46ffc386fadf14882fe27855d7e67a0c57445dea8"
+        "path": "packages/git/0.1.22/git-tasks/manifest.json",
+        "sha256": "10173e0b695b6214699add082878ad8277e21d0246ad3d12dff3d173be4dc71d"
       },
       "bundle": {
-        "path": "packages/git/0.1.21/git-tasks/dist/git-tasks.mjs",
-        "sha256": "3d87aca77ac835c9346dc9df5e88ff94c1a0b6cf8b98f239bcd05fe754d0ac6d"
+        "path": "packages/git/0.1.22/git-tasks/dist/git-tasks.mjs",
+        "sha256": "e2a7ad34bf584825d0aa4e1a1925e31d062932521780751abd0ece81dcb7319d"
       }
     },
     {
       "id": "git-history",
       "kind": "ui",
       "manifest": {
-        "path": "packages/git/0.1.21/git-history/manifest.json",
-        "sha256": "e3dd0f607bda6231f9d65bdc701f45cba09b941c9f78c972707083cd58bf20f1"
+        "path": "packages/git/0.1.22/git-history/manifest.json",
+        "sha256": "799ec64329ff8966f7ec96bd6fca9c232bd1f5edbcd69596a3ca7493c1598668"
       },
       "bundle": {
-        "path": "packages/git/0.1.21/git-history/dist/git-history.mjs",
+        "path": "packages/git/0.1.22/git-history/dist/git-history.mjs",
         "sha256": "c3205c470501fb805aa8bd83577c5480a33ed9b860b1d4c13d44666ff6feb86e"
       }
     },
@@ -344,11 +344,11 @@
       "id": "git-task-changes",
       "kind": "ui",
       "manifest": {
-        "path": "packages/git/0.1.21/git-task-changes/manifest.json",
-        "sha256": "92fcd1e764d33ed2c9ab6f71c8f534ca46dc5c944cb9da2ae8750474ceab161c"
+        "path": "packages/git/0.1.22/git-task-changes/manifest.json",
+        "sha256": "1e01e5d2f3719c081c33ba5aa0b00d256463c4aae331693a03e734736126f8d9"
       },
       "bundle": {
-        "path": "packages/git/0.1.21/git-task-changes/dist/git-task-changes.mjs",
+        "path": "packages/git/0.1.22/git-task-changes/dist/git-task-changes.mjs",
         "sha256": "9d6b8b17eee17f9af86eb0640888140e3498f46e36a34c27e432f8275614abee"
       }
     }
