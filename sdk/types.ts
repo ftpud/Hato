@@ -261,6 +261,9 @@ export interface NativeHost {
     pickFolder(): Promise<string | null>;
     /** Open an http(s) URL in the system browser (`ui.openUrl`). */
     openUrl(url: string): Promise<void>;
+    /** Show a file or folder of a local `fs` grant in the system file manager (Explorer, Finder, the
+     *  Linux file manager), selected (`ui.revealPath`, capability `ui.dialog`). `ENOTSUP` for remote grants. */
+    revealPath(grant: Handle, path: string): Promise<void>;
     toast(level: "info" | "warn" | "error", text: string): void;
     /** Pushed-frame surface (`ui.surface`) rendered by `surface` UiNodes that reference the handle.
      *  Any UI module may display it; input reaches the module that renders the node. */
@@ -356,6 +359,9 @@ export interface DaemonPolicyStatus {
   policy: DaemonPolicy;
   /** Newest first, at most 50. */
   denials: { time: string; module: string; op: string; reason: string }[];
+  /** `false`: the machine's OS cannot enforce `processMemoryMb` (macOS); the daemon saves it as 0.
+   *  Absent from older daemons. */
+  memoryLimitSupported?: boolean;
 }
 
 export interface CallMeta { caller: string }

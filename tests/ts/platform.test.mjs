@@ -141,3 +141,16 @@ test('the platform layer is data-driven: OS ids, features, shells and code block
   assert.equal(P.knownDirs(win()).programs, 'C:\\Program Files');
   assert.equal(P.knownDirs(linux).system, null);
 });
+
+test('display paths: native separators, drive roots and network shares', () => {
+  assert.equal(P.displayPath('C:/work', 'src/a.ts', 'windows'), 'C:\\work\\src\\a.ts');
+  assert.equal(P.displayPath('C:/work/', '.', 'windows'), 'C:\\work');
+  assert.equal(P.displayPath('C:/', '.', 'windows'), 'C:\\');
+  assert.equal(P.displayPath('C:/', 'Users', 'windows'), 'C:\\Users');
+  assert.equal(P.displayPath('//server/share', 'docs/x.md', 'windows'), '\\\\server\\share\\docs\\x.md');
+  assert.equal(P.displayPath('/home/me/p', 'src/a.ts', 'linux'), '/home/me/p/src/a.ts');
+  assert.equal(P.displayPath('/', '.', 'macos'), '/');
+  assert.equal(P.revealLabel('windows'), 'Reveal in File Explorer');
+  assert.equal(P.revealLabel('macos'), 'Reveal in Finder');
+  assert.equal(P.revealLabel('linux'), 'Show in File Manager');
+});

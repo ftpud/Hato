@@ -48,13 +48,21 @@ Modules never start `sh` for their own work: they spawn programs with argv (`@ha
   `platforms.windows` (`supported` / `untested` / `unsupported`, `requires`, `note`) from its Windows smoke test:
   untested agents run with a warning, unsupported ones are disabled with a WSL hint, and a `git-bash` requirement
   is located and passed in the environment variable the provider names.
+* **Git.** `git.exe` from Git for Windows is started directly (no Git Bash). When it is missing, Git features say
+  how to install it (`winget install --id Git.Git -e`). Every Git call passes `-c core.longpaths=true`, because task
+  worktrees live deep under `%APPDATA%\Hato\shared\worktrees`. Line endings follow your own `core.autocrlf`: the
+  Git for Windows installer default `true` checks text files out with CRLF, and Hato leaves that setting alone.
+  Change history ignores a change that only converts line endings. Worktree and repository paths are compared
+  case-insensitively. Content search outside a Git repository uses `rg` when installed, otherwise it reads the
+  files itself (Windows has no `grep`).
 * **Language servers and debuggers.** Automatic installs go to `%LOCALAPPDATA%\Hato\language-tools` (zip archives,
   `.cmd` wrappers). LSP `file://` URIs (`file:///c%3A/…`) are matched case-insensitively.
 * **Markdown code blocks** run in the terminal when its shell matches: `powershell`/`pwsh` blocks in PowerShell,
   `cmd`/`bat` blocks in `cmd`, and `sh`/`bash` blocks in Git Bash or WSL.
 
 Native primitives used: `pty.open` `shellCandidates` (first installed program), `process.spawn` `verbatimArgs`
-(local `cmd.exe` by absolute path only) and `env.info().windows` (system folders).
+(local `cmd.exe` by absolute path only), `env.info().windows` (system folders) and `ui.revealPath` (Files and
+editor tabs: *Reveal in File Explorer*; tooltips show native paths such as `C:\work\src\a.ts`).
 
 ### Windows daemon
 

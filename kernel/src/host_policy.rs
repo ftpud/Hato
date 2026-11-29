@@ -51,7 +51,21 @@ impl HostPolicy {
         }
         Ok(())
     }
+
+    /// Drop limits this OS cannot enforce, so the rest still apply. macOS accepts no address-space
+    /// limit below what a process has already reserved: a memory limit there would refuse every
+    /// process instead (see `process::spawn`).
+    fn supported_here(mut self) -> HostPolicy {
+        if !MEMORY_LIMIT_SUPPORTED && self.process_memory_mb > 0 {
+            log::warn!("host policy: this OS cannot limit process memory; ignoring processMemoryMb {}", self.process_memory_mb);
+            self.process_memory_mb = 0;
+        }
+        self
+    }
 }
+
+/// Whether `processMemoryMb` can be enforced on this OS (reported as `memoryLimitSupported`).
+pub const MEMORY_LIMIT_SUPPORTED: bool = !cfg!(target_os = "macos");
 
 #[derive(Debug, Default)]
 pub struct PolicyState {
@@ -68,7 +82,7 @@ impl PolicyState {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => HostPolicy::default(),
             Err(e) => Self::closed(&format!("cannot read {}: {e}", path.display())),
             Ok(text) => match serde_json::from_str::<HostPolicy>(&text).map_err(|e| e.to_string()).and_then(|p| p.validate().map(|_| p)) {
-                Ok(p) => p,
+                Ok(p) => p.supported_here(),
                 Err(e) => Self::closed(&format!("invalid {}: {e}", path.display())),
             },
         };
@@ -87,6 +101,7 @@ impl PolicyState {
     pub fn set(&self, value: &Value) -> Result<HostPolicy, HostError> {
         let policy: HostPolicy = serde_json::from_value(value.clone()).map_err(|e| HostError::invalid(format!("policy: {e}")))?;
         policy.validate().map_err(HostError::invalid)?;
+        let policy = policy.supported_here();
         if let Some(path) = self.path.lock().as_ref() {
             let text = serde_json::to_string_pretty(&policy).map_err(|e| HostError::invalid(e.to_string()))?;
             let tmp = path.with_extension("json.tmp");
@@ -137,7 +152,8 @@ impl PolicyState {
     }
 
     pub fn status_json(&self) -> Value {
-        json!({"policy": self.get(), "denials": self.denials.lock().iter().rev().cloned().collect::<Vec<_>>()})
+        json!({"policy": self.get(), "denials": self.denials.lock().iter().rev().cloned().collect::<Vec<_>>(),
+            "memoryLimitSupported": MEMORY_LIMIT_SUPPORTED})
     }
 }
 
@@ -155,6 +171,15 @@ pub fn local_within(root: &str, path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn memory_limit_is_kept_only_where_it_can_be_enforced() {
+        let state = PolicyState::default();
+        let saved = state.set(&json!({"maxProcesses": 4, "processMemoryMb": 512})).unwrap();
+        assert_eq!(saved.max_processes, 4, "other limits always apply");
+        assert_eq!(saved.process_memory_mb, if MEMORY_LIMIT_SUPPORTED { 512 } else { 0 });
+        assert_eq!(state.status_json()["memoryLimitSupported"], MEMORY_LIMIT_SUPPORTED);
+    }
 
     #[test]
     fn containment_respects_boundaries() {

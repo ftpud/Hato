@@ -80,10 +80,14 @@ note?: string }`; status comes from the smoke test, never from assumptions.
 - [x] **[N]** Process kill semantics on Windows (Job Object per run so children die with the run).
       _Done:_ processes already used `taskkill /T`; PTYs now do too, only while the shell is alive (no Job Objects).
 - [x] **[M]** `projects` UI: "Local folder" option on Windows next to WSL/SSH; `hato.exe --root C:\…`.
-- [ ] **[M]** `files`: search/gitignore/change-capture without `sh` (use kernel fs + `rg.exe`/`git.exe` directly); ([#1](https://github.com/ftpud/Hato/issues/1))
+- [x] **[M]** `files`: search/gitignore/change-capture without `sh` (use kernel fs + `rg.exe`/`git.exe` directly); ([#1](https://github.com/ftpud/Hato/issues/1))
       CRLF and case-insensitive path handling.
-- [ ] **[M]** `git` / `git-tasks`: run `git.exe` directly (no `sh -c`), worktrees on Windows paths, ([#2](https://github.com/ftpud/Hato/issues/2))
+      _Done:_ content search outside Git: `rg`, then a bounded scoped-fs walk on Windows; ignored sets
+      fold case on Windows; change capture compares text without CRLF (`tests/windows-files.test.mjs`).
+- [x] **[M]** `git` / `git-tasks`: run `git.exe` directly (no `sh -c`), worktrees on Windows paths, ([#2](https://github.com/ftpud/Hato/issues/2))
       `core.autocrlf`/long paths notes; detect Git for Windows and show install hint if missing.
+      _Done:_ `@hato/sdk/git` `gitPlatformArgs` (`core.longpaths`) and `gitStartError` (install hint on
+      `ENOENT`); git-tasks compares worktree paths with `samePath`; notes in `docs/WINDOWS.md`.
 - [x] **[M]** `run` / `run-configurations` / `workflow-runner`: user commands via `runUserCommand` and the selected
       shell profile (pwsh `-NoProfile -Command`, `cmd /d /s /c`, Git Bash `-lc`, login shell on Unix); per-config
       shell override in the run-configuration editor; detection of npm/cargo/dotnet scripts on Windows.
@@ -91,7 +95,10 @@ note?: string }`; status comes from the smoke test, never from assumptions.
 - [x] **[M]** Remove remaining `sh` from browser, debug, projects, opencode-provider, ui/explorer, ui/terminal-panel,
       ui/viewer (argv spawns / kernel fs).
       _Done:_ git-tasks uses `printenv`; browser/opencode/acp/agent-runner keep POSIX-only branches (allowlisted).
-- [ ] **[M]** `ui/explorer`, `ui/viewer`: path display, reveal-in-Explorer, drive roots. ([#3](https://github.com/ftpud/Hato/issues/3))
+- [x] **[M]** `ui/explorer`, `ui/viewer`: path display, reveal-in-Explorer, drive roots. ([#3](https://github.com/ftpud/Hato/issues/3))
+      _Done:_ **[N]** `ui.revealPath(grant, path)` (local fs grants, `ui.dialog`, GPUI `reveal_path`) via
+      `files.reveal`; row/tab tooltips use `displayPath` (`C:\x`, `C:\`, `\\server\share`); menu label
+      from `revealLabel` (File Explorer / Finder / File Manager).
 - [x] Update `docs/WINDOWS.md` and `docs/COMPATIBILITY.md`.
       _Done:_ `docs/WINDOWS.md` and `ARCHITECTURE.md`; `docs/COMPATIBILITY.md` not changed.
 
@@ -137,7 +144,9 @@ note?: string }`; status comes from the smoke test, never from assumptions.
 - [x] **[M]** LSP URI mapping: `C:/x` ↔ `file:///c%3A/x`, case-insensitive compare; tests for definition/ ([#9](https://github.com/ftpud/Hato/issues/9))
       references/diagnostics/rename round-trips.
       _Done:_ `workspacePath` accepts `file:///c%3A/…` case-insensitively; round-trip tests against a real server still to do.
-- [ ] **[M]** Per-platform `installHint` in language manifests (`language-typescript`, `language-java`, `language-sap`). ([#10](https://github.com/ftpud/Hato/issues/10))
+- [x] **[M]** Per-platform `installHint` in language manifests (`language-typescript`, `language-java`, `language-sap`). ([#10](https://github.com/ftpud/Hato/issues/10))
+      _Done:_ `installHints.{windows,macos,linux}` + `installHintFor` in `sdk/languages.ts`; `language-sap`
+      has no language server, so it needs none.
 - [x] **[M]** `debug` (DAP): adapter launch without `sh`; Windows path mapping.
       _Done:_ uses `python` on Windows and Windows path mapping; relay still needs Python.
 
@@ -154,8 +163,13 @@ note?: string }`; status comes from the smoke test, never from assumptions.
 - [ ] **[N]** `daemon_link.rs`: upload path `%LOCALAPPDATA%` for a Windows daemon. ([#11](https://github.com/ftpud/Hato/issues/11))
       _Done:_ platform detection (`SshMaster::platform`: `uname -sm`, MSYS names, else Windows OpenSSH home +
       `%PROCESSOR_ARCHITECTURE%`), reported by `ssh.connect`, recorded by projects, carried as `WorkspaceDescriptor.os`.
-- [ ] **[N]** Per-platform remote quoting (`sh_quote` vs PowerShell/cmd) behind one function. ([#12](https://github.com/ftpud/Hato/issues/12))
+- [x] **[N]** Per-platform remote quoting (`sh_quote` vs PowerShell/cmd) behind one function. ([#12](https://github.com/ftpud/Hato/issues/12))
+      _Done:_ `quoting::RemoteShell` (`SshMaster::remote_shell`): Windows hosts get
+      `powershell.exe -EncodedCommand` (runs unchanged under a cmd or PowerShell `DefaultShell`), starting
+      the program through `ProcessStartInfo` with MSVC-quoted arguments. Unit-tested; not yet run on a host.
 - [ ] **[N]** SFTP on Windows OpenSSH: path form `/C:/…` ↔ `C:/…`. ([#13](https://github.com/ftpud/Hato/issues/13))
+      _Partly:_ `quoting::windows_native_path` maps `/C:/x` → `C:/x` for commands; SFTP keeps the server's
+      `/C:/…` form, which the kernel's POSIX grant paths accept. Module-facing `C:/…` needs #11.
 - [ ] Build: `x86_64-pc-windows-gnu` daemon bundled (x64 only). ([#14](https://github.com/ftpud/Hato/issues/14))
 
 ## Phase 6 — Tests, packaging, docs

@@ -275,6 +275,7 @@
         documentOpen: (workspaceKey, text, language, opts) => call("ui.documentOpen", Object.assign({ workspaceKey, text, language }, opts || {})),
         pickFolder: () => call("ui.pickFolder", {}),
         openUrl: (url) => call("ui.openUrl", { url }),
+        revealPath: (grant, path) => call("ui.revealPath", { grant, path }),
         toast: (level, text) => sync("ui.toast", { level, text }),
         surfaceOpen: (opts) => call("ui.surfaceOpen", opts || {}),
         surfaceFrame: (handle, frame) => call("ui.surfaceFrame", Object.assign({ handle }, frame)),

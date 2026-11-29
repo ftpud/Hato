@@ -53,7 +53,10 @@ Two layers, both edited from the panel's machine settings (sliders button):
   - [x] `capabilityDeny`: checked on every capability use, so running plugins are affected too
   - [x] `fsRoots`: local fs / process / terminal scopes must fall inside (canonicalized)
   - [x] `maxProcesses`, `maxTerminals`: live programs / terminals started by plugins
-  - [x] `processMemoryMb`: Windows Job Object (whole tree); Unix `RLIMIT_AS` (each process)
+  - [x] `processMemoryMb`: Windows Job Object (whole tree); Linux `RLIMIT_AS` (each process). macOS
+        cannot lower `RLIMIT_AS`/`RLIMIT_DATA`/`RLIMIT_RSS` below a process's existing reservation,
+        so a macOS daemon saves the limit as 0, reports `memoryLimitSupported: false`, and the machine
+        panel shows the choice as unavailable. A limit that still reaches a spawn is refused (`EPOLICY`).
   - [ ] Network: dropped. Denying `net.*` / `ssh.*` capabilities covers plugin requests; blocking
         the network for programs plugins start needs OS sandboxing (namespaces / AppContainer).
 - [x] Stored in `<daemon dir>/policy.json`, loaded before plugins boot, kept across restarts. An
@@ -65,9 +68,15 @@ Two layers, both edited from the panel's machine settings (sliders button):
       (`host::process::memory_limit_tests`), `kernel/tests/daemon_policy.rs` end to end.
 - [ ] Linux: cgroup limits (CPU, whole-tree memory) instead of per-process `RLIMIT_AS`. ([#19](https://github.com/ftpud/Hato/issues/19))
 - [ ] Run the Unix tests (`allocation_past_the_limit_fails`, `daemon_policy`) on Linux/macOS. ([#20](https://github.com/ftpud/Hato/issues/20))
+      _macOS (2026-11-29):_ `daemon_policy` passes; the memory-limit tests failed because every limited
+      spawn returned `ENOEXEC` (EINVAL from `setrlimit`). Now refused with `EPOLICY`
+      (`macos_refuses_a_memory_limit_it_cannot_enforce`). Linux still to run.
 - [ ] Hardening: an older or mismatched `hatod` crashed the desktop when the chat model picker ([#21](https://github.com/ftpud/Hato/issues/21))
       was opened (exit 0xc000041d, fixed by restarting the daemon). A daemon reply the desktop
       cannot handle should become an error, not a crash.
+      _Analysis:_ 0xc000041d is the same exit as the popup stack overflow fixed in 64e0d72 (the model
+      picker is a popup); the desktop's daemon reply paths (`daemon/client.rs`, `daemon_link.rs`)
+      already turn malformed replies into errors. Needs a Windows repro with an old `hatod` to close.
 
 ## Limits of this design
 

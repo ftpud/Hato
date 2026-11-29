@@ -180,6 +180,13 @@ impl SshMaster {
         Ok(detected)
     }
 
+    /// The command language exec requests run in: PowerShell on a detected Windows host, else POSIX
+    /// (WSL is always POSIX). Never connects: hosts report their platform on `ssh.connect`.
+    pub fn remote_shell(&self) -> crate::quoting::RemoteShell {
+        if self.is_wsl() { return crate::quoting::RemoteShell::Posix; }
+        crate::quoting::RemoteShell::for_os(self.known_platform().map(|(os, _)| os))
+    }
+
     /// The platform if already detected (never connects).
     pub fn known_platform(&self) -> Option<(&'static str, &'static str)> { *self.platform.lock() }
 

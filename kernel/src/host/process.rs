@@ -94,7 +94,20 @@ fn limit_tree_memory(pid: u32, mb: u64) -> std::io::Result<()> {
     }
 }
 
+/// macOS accepts no address-space, data or RSS limit below what a process has already reserved
+/// (hundreds of GB on arm64), so a memory limit cannot be applied there.
+#[cfg(target_os = "macos")]
+fn memory_limit_unsupported() -> HostError {
+    HostError::new("EPOLICY", "this machine's policy sets a process memory limit, which macOS cannot enforce; \
+        remove the memory limit in the machine settings to run plugin processes here")
+}
+
 pub fn spawn(spec: SpawnSpec) -> HResult<Arc<ProcessRes>> {
+    // A process the limit cannot be applied to does not run.
+    #[cfg(target_os = "macos")]
+    if spec.memory_limit_mb.is_some() && spec.target == Target::Local && spec.persist.is_none() {
+        return Err(memory_limit_unsupported());
+    }
     let local = |#[allow(unused_mut)] mut c: std::process::Command| -> HResult<Spawned> {
         #[cfg(unix)]
         {
@@ -167,7 +180,7 @@ pub fn spawn(spec: SpawnSpec) -> HResult<Arc<ProcessRes>> {
         Target::Ssh { .. } => {
             let ssh = spec.ssh.as_ref().ok_or_else(|| HostError::new("ENOTCONN", "SSH connection unavailable"))?;
             ssh.ensure_alive()?;
-            let mut remote = quoting::remote_command(&spec.cwd, &spec.executable, &spec.args, &spec.env, &spec.env_remove, spec.login_shell)
+            let mut remote = quoting::remote_command_on(ssh.remote_shell(), &spec.cwd, &spec.executable, &spec.args, &spec.env, &spec.env_remove, spec.login_shell)
                 .map_err(HostError::invalid)?;
             if let Some(p) = &spec.persist {
                 remote = format!("{} daemon proc-attach --dir {} --key {} --cwd {} --sh {}", quoting::sh_quote(&p.bin), quoting::sh_quote(&p.dir), quoting::sh_quote(&p.key), quoting::sh_quote(&spec.cwd), quoting::sh_quote(&remote));
@@ -419,6 +432,7 @@ mod tests {
 mod memory_limit_tests {
     use super::*;
 
+    #[cfg(not(target_os = "macos"))]
     fn limited(script: &str, mb: u64) -> Arc<ProcessRes> {
         let (executable, args, cwd) = if cfg!(windows) {
             ("cmd.exe".to_string(), vec!["/d".to_string(), "/c".to_string(), script.to_string()], std::env::temp_dir().to_string_lossy().into_owned())
@@ -429,6 +443,7 @@ mod memory_limit_tests {
             env_remove: vec![], login_shell: false, verbatim_args: false, persist: None, memory_limit_mb: Some(mb) }).unwrap()
     }
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn a_memory_limited_process_still_runs() {
         let r = run_collect(&limited("echo ok", 512), None, Duration::from_secs(20), 4096).unwrap();
@@ -454,10 +469,21 @@ mod memory_limit_tests {
     }
 
     /// The limit really binds: a 64 MiB process cannot allocate 512 MiB.
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn allocation_past_the_limit_fails() {
         let r = run_collect(&limited("head -c 536870912 /dev/zero | { v=$(cat); echo ${#v}; }", 64), None, Duration::from_secs(30), 4096).unwrap();
         assert_ne!(r["code"], 0);
+    }
+
+    /// macOS cannot limit memory: a limited process is refused with a reason, never started unlimited.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_refuses_a_memory_limit_it_cannot_enforce() {
+        let spec = SpawnSpec { target: Target::Local, ssh: None, cloud: None, executable: "/bin/sh".into(),
+            args: vec!["-c".into(), "echo ok".into()], cwd: "/tmp".into(), env: vec![], env_remove: vec![], login_shell: false,
+            verbatim_args: false, persist: None, memory_limit_mb: Some(512) };
+        let e = spawn(spec).err().expect("refused");
+        assert_eq!(e.code, "EPOLICY");
     }
 }

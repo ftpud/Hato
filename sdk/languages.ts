@@ -9,7 +9,10 @@ export interface LanguageServerSpec {
     key: string; label: string; setting: string; type: "paths" | "text" | "toggle"; description?: string; directory?: boolean;
     /** Send the workspace-relative value to the server as an absolute path. */ absolute?: boolean;
   }[] };
-  settings?: Record<string, any>; installHint: string; dependencySetup?: LanguageDependencySetup;
+  settings?: Record<string, any>; installHint: string;
+  /** Machine-specific install hints (`windows`, `macos`, `linux`); `installHint` covers the rest. */
+  installHints?: Partial<Record<"windows" | "macos" | "linux", string>>;
+  dependencySetup?: LanguageDependencySetup;
   /** Build file names (e.g. "pom.xml") whose error diagnostics are reported as project import problems. */
   buildFiles?: string[];
   /** `workspace/executeCommand` commands other modules may run through language-service (e.g. a
@@ -42,6 +45,11 @@ export function languageDefinitions(plugins: PluginInfo[]): LanguageDefinition[]
     }
   }
   return result;
+}
+/** The install hint for a server on a machine OS (`MachineOs` naming): its own entry, else the general one. */
+export function installHintFor(server: Pick<LanguageServerSpec, "installHint" | "installHints">, os: string): string {
+  const own = (server.installHints as Record<string, unknown> | undefined)?.[os];
+  return typeof own === "string" && own ? own : server.installHint;
 }
 export function languageForPath(languages: LanguageDefinition[], path: string): LanguageDefinition | null {
   const name = path.replace(/\\/g, "/").split("/").pop()!.toLowerCase();

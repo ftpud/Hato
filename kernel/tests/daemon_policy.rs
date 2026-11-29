@@ -49,6 +49,9 @@ fn policy_is_validated_kept_across_restarts_and_reported() {
     assert!(ok, "{out}");
     let kept = ctl(&home, r#"{"op":"policy.get"}"#);
     assert_eq!(kept["policy"]["capabilityDeny"][0], "net.fetch", "{kept}");
-    assert_eq!(kept["policy"]["processMemoryMb"], 2048, "{kept}");
+    // macOS cannot enforce a memory limit: the daemon keeps the rest and reports why.
+    let memory = if cfg!(target_os = "macos") { 0 } else { 2048 };
+    assert_eq!(kept["policy"]["processMemoryMb"], memory, "{kept}");
+    assert_eq!(kept["memoryLimitSupported"], !cfg!(target_os = "macos"), "{kept}");
     assert!(kept["denials"].is_array(), "{kept}");
 }

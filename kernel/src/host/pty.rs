@@ -151,7 +151,8 @@ pub fn spawn(spec: super::process::SpawnSpec, cols: u16, rows: u16) -> HResult<A
     match &spec.target {
         crate::grants::Target::Local => open(pty),
         _ => {
-            let command = crate::quoting::remote_command(&spec.cwd, &spec.executable, &spec.args, &spec.env, &spec.env_remove, spec.login_shell).map_err(HostError::invalid)?;
+            let shell = spec.ssh.as_ref().map_or(crate::quoting::RemoteShell::Posix, |m| m.remote_shell());
+            let command = crate::quoting::remote_command_on(shell, &spec.cwd, &spec.executable, &spec.args, &spec.env, &spec.env_remove, spec.login_shell).map_err(HostError::invalid)?;
             if let Some(connection) = spec.cloud {
                 let program = CloudConnection::wait(connection.program(super::cloud::Kind::Pty, json!({"sh":command,"columns":cols,"rows":rows})))?;
                 return open_cloud(pty, program);

@@ -114,6 +114,19 @@ export function dirName(p: string): string {
   return i <= 0 ? (i === 0 ? "/" : ".") : /^[A-Za-z]:$/.test(s.slice(0, i)) ? s.slice(0, i + 1) : s.slice(0, i);
 }
 
+/** A workspace file's absolute path as its machine writes it (`C:\work\src\a.ts` on Windows). */
+export function displayPath(root: string, relativePath: string, os: MachineOs): string {
+  const base = slashPath(root).replace(/\/+$/, "");
+  const full = !relativePath || relativePath === "." ? (base || "/") : `${base}/${relativePath}`;
+  // A drive root keeps its separator (`C:\`); network shares stay `\\server\share`.
+  return nativePath(/^[A-Za-z]:$/.test(full) ? full + "/" : full, os);
+}
+
+/** The action that shows a file in the desktop's own file manager, named as that OS names it. */
+export function revealLabel(os: MachineOs): string {
+  return os === "windows" ? "Reveal in File Explorer" : os === "macos" ? "Reveal in Finder" : "Show in File Manager";
+}
+
 /** Path equality on the machine: Windows paths compare case-insensitively and slash-agnostically. */
 export function samePath(a: string, b: string, os: MachineOs): boolean {
   if (os !== "windows") return a === b;

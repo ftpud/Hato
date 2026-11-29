@@ -692,7 +692,7 @@ fn dispatch(k: &Arc<Kernel>, gen: &Arc<Generation>, op: &str, args: &Value) -> H
                     let remote = match &persist {
                         Some(p) => format!("{} daemon pty-attach --dir {} --key {} --cwd {}{}", sh_quote(&p.bin), sh_quote(&p.dir), sh_quote(&p.key), sh_quote(&real),
                             shell.map(|s| format!(" --shell {}", sh_quote(s))).unwrap_or_default()),
-                        None => crate::quoting::remote_shell(&real, shell),
+                        None => crate::quoting::remote_shell_on(master.remote_shell(), &real, shell),
                     };
                     let answer_queries = persist.is_none();
                     if master.is_wsl() {
@@ -1410,6 +1410,31 @@ Running terminals, processes, agents and workflows on it will stop.")?;
             }
             k.audit.record(owner, gen.gen_id, "ui.openUrl", &url.split(['?', '#']).next().unwrap_or("").chars().take(200).collect::<String>(), "ok", None);
             k.ui.send(UiMsg::OpenUrl(url.to_string()));
+            Ok(Value::Null)
+        }
+        "ui.revealPath" => {
+            // Shows a granted local path in the system file manager; the module picks the path,
+            // the grant decides whether it may name it.
+            gen.caps.require("ui.dialog")?;
+            let g = grant(k, gen, args)?;
+            if !matches!(g.kind, ScopeKind::Fs | ScopeKind::Source) {
+                return Err(HostError::denied("grant does not allow file access"));
+            }
+            if g.target != Target::Local {
+                return Err(HostError::new("ENOTSUP", "only files on this computer can be shown in the file manager"));
+            }
+            let be = file_backend(k, &g)?;
+            let real = hfs::resolve(&g, &be, arg_opt_str(args, "path").unwrap_or("."), true)?;
+            if protected(k, &real) {
+                return Err(HostError::denied("path is inside kernel-protected application state"));
+            }
+            if !k.ui.connected() {
+                return Err(HostError::new("ENOTSUP", "no window (headless)"));
+            }
+            k.audit.record(owner, gen.gen_id, "ui.revealPath", &real, "ok", None);
+            // Canonical local paths use `/`; the Windows shell wants `\`.
+            let native = if cfg!(windows) { real.replace('/', "\\") } else { real };
+            k.ui.send(UiMsg::RevealPath(std::path::PathBuf::from(native)));
             Ok(Value::Null)
         }
         "ui.pickFolder" => {

@@ -23,6 +23,8 @@ pub enum UiMsg {
     Toast { level: String, text: String },
     /// Open an http(s) URL in the system browser.
     OpenUrl(String),
+    /// Show a local file or folder in the system file manager (Explorer, Finder, …), selected.
+    RevealPath(std::path::PathBuf),
     Quit,
 }
 

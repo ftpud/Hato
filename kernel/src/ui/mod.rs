@@ -287,6 +287,7 @@ impl Shell {
                 cx.notify();
             }
             UiMsg::OpenUrl(url) => cx.open_url(&url),
+            UiMsg::RevealPath(path) => cx.reveal_path(&path),
             UiMsg::Quit => cx.quit(),
         }
     }
