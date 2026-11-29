@@ -111,6 +111,12 @@ fn powershell_encoded(script: &str, interactive: bool) -> String {
     format!("powershell.exe {flags} -EncodedCommand {encoded}")
 }
 
+/// A PowerShell `script` as one command line for a Windows OpenSSH host (cmd or PowerShell
+/// default shell). Callers quote every value they splice in with `ps_quote`.
+pub fn windows_script(script: &str) -> String {
+    powershell_encoded(&format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ErrorActionPreference='Stop';{script}"), false)
+}
+
 /// UTF-8 output, stop on errors, then enter `cwd`: the start of every Windows script below.
 fn windows_prelude(cwd: &str) -> String {
     format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ErrorActionPreference='Stop';Set-Location -LiteralPath {};",

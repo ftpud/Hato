@@ -396,7 +396,7 @@ fn dispatch(k: &Arc<Kernel>, gen: &Arc<Generation>, op: &str, args: &Value) -> H
                 cloud_status(connection)?["bin"].as_str().map(str::to_owned)
                     .ok_or_else(|| HostError::new("ECLOUD", "Cloud daemon did not provide its executable"))?
             } else { std::env::current_exe()?.to_string_lossy().into_owned() };
-            let mut argv = vec!["daemon".into(), "watch".into(), "--path".into(), real.clone()];
+            let mut argv = vec!["daemon".into(), "watch".into(), "--path".into(), crate::quoting::windows_native_path(&real).to_string()]; // Windows hosts: /C:/x → C:/x
             if args.get("recursive").and_then(Value::as_bool) == Some(false) { argv.push("--non-recursive".into()); }
             for pattern in watch_excludes(args)? { argv.push("--exclude".into()); argv.push(pattern); }
             let p = process::spawn(SpawnSpec {
@@ -435,7 +435,7 @@ fn dispatch(k: &Arc<Kernel>, gen: &Arc<Generation>, op: &str, args: &Value) -> H
                 gen.caps.require("remote.daemon")?;
                 ensure_daemon(k, gen, Some(master))?.bin
             } else { std::env::current_exe()?.to_string_lossy().into_owned() };
-            let mut argv: Vec<String> = ["daemon", "install-archive", "--url", url, "--sha256", sha256, "--dest", &real].iter().map(|s| s.to_string()).collect();
+            let mut argv: Vec<String> = ["daemon", "install-archive", "--url", url, "--sha256", sha256, "--dest", crate::quoting::windows_native_path(&real)].iter().map(|s| s.to_string()).collect();
             if args.get("flatten").and_then(Value::as_bool) == Some(true) { argv.push("--flatten".into()); }
             let p = process::spawn(SpawnSpec {
                 target: g.target.clone(), ssh, cloud: None, executable: bin, args: argv, cwd: g.root.clone(),
@@ -451,7 +451,7 @@ fn dispatch(k: &Arc<Kernel>, gen: &Arc<Generation>, op: &str, args: &Value) -> H
                     let line = out["stdout"].as_str().unwrap_or("").lines().rev().find(|l| l.starts_with('{')).unwrap_or("{}");
                     let mut v: Value = serde_json::from_str(line).unwrap_or_else(|_| json!({}));
                     v["path"] = json!(real);
-                    Ok(json!({"path": real, "bytes": v["bytes"]}))
+                    Ok(json!({"path": crate::quoting::windows_native_path(&real), "bytes": v["bytes"]}))
                 }
                 // An older daemon binary without the subcommand prints its usage and exits 2.
                 Some(2) if out["stderr"].as_str().is_some_and(|e| e.contains("usage: hato daemon")) =>
@@ -475,15 +475,15 @@ fn dispatch(k: &Arc<Kernel>, gen: &Arc<Generation>, op: &str, args: &Value) -> H
                 return Err(HostError::denied("path is inside kernel-protected application state"));
             }
             match op {
-                "fs.realpath" => Ok(json!(real)),
+                "fs.realpath" => Ok(json!(crate::quoting::windows_native_path(&real))),
                 "fs.stat" => {
                     let mut s = hfs::stat(&be, &real)?;
-                    s["path"] = json!(real);
+                    s["path"] = json!(crate::quoting::windows_native_path(&real));
                     Ok(s)
                 }
                 "fs.list" => {
                     let entries = hfs::list(&be, &real)?;
-                    Ok(json!({"path": real, "entries": entries}))
+                    Ok(json!({"path": crate::quoting::windows_native_path(&real), "entries": entries}))
                 }
                 _ => {
                     let limit = args.get("limitBytes").and_then(|l| l.as_u64()).unwrap_or(2 * 1024 * 1024).min(MAX_READ as u64) as usize;
@@ -812,7 +812,8 @@ fn dispatch(k: &Arc<Kernel>, gen: &Arc<Generation>, op: &str, args: &Value) -> H
             profile.validate()?;
             let master = k.ssh.get_or_create(&profile)?;
             master.connect(&k.approvals, owner, gen.gen_id, args["interactive"].as_bool().unwrap_or(false))?;
-            let home = master.sftp().and_then(|s| s.realpath(".")).ok();
+            // Windows OpenSSH hosts: modules see drive paths (`C:/x`), which the kernel accepts as input too.
+            let home = master.sftp().and_then(|s| s.realpath(".")).ok().map(|h| crate::quoting::windows_native_path(&h).to_string());
             let key = format!("ssh:{}", profile.machine_id());
             let h = match k.handles.lookup(owner, &key) {
                 Some(h) => h,
@@ -1849,7 +1850,7 @@ fn request_grant(k: &Arc<Kernel>, gen: &Arc<Generation>, args: &Value) -> HResul
     }
     let g = Arc::new(ScopeGrant { kind, target: target.clone(), root: root.clone(), write, owner: owner.to_string(), revoked: AtomicBool::new(false) });
     let h = k.handles.insert("grant", owner, format!("{}:{}:{}{}", kind.name(), target.machine_id(), root, if write { ":rw" } else { "" }), g);
-    Ok(json!({"grant": h, "root": root, "machineId": target.machine_id(), "kind": kind.name(), "write": write}))
+    Ok(json!({"grant": h, "root": crate::quoting::windows_native_path(&root), "machineId": target.machine_id(), "kind": kind.name(), "write": write}))
 }
 
 #[allow(dead_code)]

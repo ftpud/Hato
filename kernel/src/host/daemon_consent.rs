@@ -68,13 +68,8 @@ impl DaemonConsent {
                 let home = crate::daemon::home_dir(None);
                 (home.join("run").exists() || home.join("bin").exists(), home.to_string_lossy().into_owned())
             }
-            Some(m) => {
-                // Windows SSH hosts get no daemon (`daemon_link::install` refuses): nothing to ask.
-                if m.platform().is_ok_and(|(os, _)| os == "windows") {
-                    return Ok(());
-                }
-                super::daemon_link::ssh_daemon_installed(m)?
-            }
+            // Windows OpenSSH hosts too: the daemon goes under %LOCALAPPDATA%\Hato\daemon.
+            Some(m) => super::daemon_link::ssh_daemon_installed(m)?,
         };
         if installed {
             self.record(&machine);

@@ -3,7 +3,7 @@
 //! The kernel only moves bytes and starts the daemon; which terminals or processes persist, and
 //! which plugins run remotely, is decided by modules (`persist` keys, `daemon.request`).
 use super::ssh::SshMaster;
-use crate::quoting::sh_quote;
+use crate::quoting::{ps_quote, sh_quote, windows_native_path, RemoteShell};
 use crate::util::{sha256_hex, HResult, HostError};
 use parking_lot::Mutex;
 use serde_json::{json, Value};
@@ -169,14 +169,19 @@ pub fn binary_for(data_dir: &std::path::Path, repo_root: &std::path::Path, os: &
     if os == std::env::consts::OS && arch == std::env::consts::ARCH {
         return std::env::current_exe().map_err(HostError::io);
     }
-    let mut candidates = vec![data_dir.join("daemon").join(format!("{os}-{arch}")).join("hato")];
+    let name = if os == "windows" { "hato.exe" } else { "hato" };
+    let mut candidates = vec![data_dir.join("daemon").join(format!("{os}-{arch}")).join(name)];
     if os == "linux" {
         for libc in ["musl", "gnu"] {
             candidates.push(repo_root.join("target").join(format!("{arch}-unknown-linux-{libc}")).join("release").join("hato"));
         }
     }
+    let triple = if os == "windows" { format!("{arch}-pc-windows-gnu") } else { format!("{arch}-unknown-linux-musl") };
+    if os == "windows" {
+        candidates.push(repo_root.join("target").join(&triple).join("release").join(name));
+    }
     candidates.iter().find(|p| p.is_file()).cloned().ok_or_else(|| HostError::new("ENOTSUP", format!(
-        "no hato daemon build for {os}-{arch}; build one with `tools/build-hatod.sh {arch}-unknown-linux-musl` or place it at {}",
+        "no hato daemon build for {os}-{arch}; build one with `tools/build-hatod.sh {triple}` or place it at {}",
         candidates[0].display())))
 }
 
@@ -188,17 +193,27 @@ fn run_ssh(master: &SshMaster, remote: &str, stdin: Option<&[u8]>, timeout: Dura
 /// Upload the matching daemon binary if the machine lacks it. Returns (binary, daemon home).
 fn install(master: &Arc<SshMaster>, data_dir: &std::path::Path, repo_root: &std::path::Path, daemon_home: Option<&str>) -> HResult<(String, String)> {
     let (os, arch) = master.platform()?;
-    if os == "windows" {
-        return Err(HostError::new("ENOTSUP", "Windows SSH hosts have no Hato daemon yet; open the project from a Linux or macOS host, or in WSL"));
+    let windows = os == "windows";
+    if windows && arch != "x86_64" {
+        return Err(HostError::new("ENOTSUP", format!("Windows hosts on {arch} are not supported (x64 only); open the project in WSL or from a Linux or macOS host")));
     }
     let local = binary_for(data_dir, repo_root, os, arch)?;
     let (size, digest) = binary_digest(&local)?;
     let tag = format!("{}-{}", crate::daemon::VERSION, &digest[..12]);
     let sftp = master.sftp()?;
-    let dir = remote_daemon_dir(&sftp, daemon_home)?;
-    let bin = format!("{dir}/bin/hato-{tag}");
+    let dir = remote_daemon_dir(master, &sftp, daemon_home)?;
+    let bin = format!("{dir}/bin/hato-{tag}{}", if windows { ".exe" } else { "" });
     let present = sftp.stat(&bin).map(|a| a.size == Some(size)).unwrap_or(false);
-    if !present {
+    if !present && windows {
+        // PowerShell copies stdin to a temporary file, then moves it into place. The folder is under
+        // %LOCALAPPDATA%, which only this user (and administrators) can write.
+        let bytes = std::fs::read(&local).map_err(HostError::io)?;
+        let tmp = format!("{bin}.part-{}", crate::util::random_hex(4));
+        let (code, _, err) = run_ssh(master, &crate::quoting::windows_script(&windows_upload_script(&dir, &tmp, &bin)), Some(&bytes), Duration::from_secs(1800))?;
+        if code != 0 {
+            return Err(HostError::new("EREMOTE", format!("uploading the daemon failed: {}", err.trim())));
+        }
+    } else if !present {
         let bytes = std::fs::read(&local).map_err(HostError::io)?;
         // One streamed channel (much faster than SFTP round trips for a large binary).
         let tmp = format!("{bin}.part-{}", crate::util::random_hex(4));
@@ -214,10 +229,13 @@ fn install(master: &Arc<SshMaster>, data_dir: &std::path::Path, repo_root: &std:
 
 /// The daemon home on an SSH machine. `HATO_REMOTE_DAEMON_DIR` (absolute, or relative to the
 /// remote home) relocates the default `~/.hato`.
-fn remote_daemon_dir(sftp: &super::sftp::Sftp, daemon_home: Option<&str>) -> HResult<String> {
+fn remote_daemon_dir(master: &SshMaster, sftp: &super::sftp::Sftp, daemon_home: Option<&str>) -> HResult<String> {
     if let Some(dir) = daemon_home {
         return crate::grants::normalize_posix(dir).filter(|path| path != "/" && !path.chars().any(char::is_control))
             .ok_or_else(|| HostError::invalid("Invalid remote daemon home"));
+    }
+    if is_windows_host(master) {
+        return windows_daemon_dir(master);
     }
     let home = sftp.realpath(".")?;
     Ok(match std::env::var("HATO_REMOTE_DAEMON_DIR") {
@@ -231,8 +249,56 @@ fn remote_daemon_dir(sftp: &super::sftp::Sftp, daemon_home: Option<&str>) -> HRe
 /// daemon binaries. Also the home's path, for telling the user where it goes.
 pub fn ssh_daemon_installed(master: &SshMaster) -> HResult<(bool, String)> {
     let sftp = master.sftp()?;
-    let dir = remote_daemon_dir(&sftp, None)?;
+    let dir = remote_daemon_dir(master, &sftp, None)?;
     Ok((sftp.stat(&format!("{dir}/bin")).is_ok(), dir))
+}
+
+fn is_windows_host(master: &SshMaster) -> bool {
+    !master.is_wsl() && master.platform().is_ok_and(|(os, _)| os == "windows")
+}
+
+/// `/C:/x` (SFTP) or `C:/x` as Windows programs take it: `C:\x`.
+fn windows_path(path: &str) -> String { windows_native_path(path).replace('/', "\\") }
+
+/// Create `<dir>/bin`, copy stdin to `tmp`, then move it to `bin` (all PowerShell-quoted).
+fn windows_upload_script(dir: &str, tmp: &str, bin: &str) -> String {
+    format!("$d={};New-Item -ItemType Directory -Force -Path $d|Out-Null;$t={};$i=[Console]::OpenStandardInput();$o=[IO.File]::Create($t);try{{$i.CopyTo($o)}}finally{{$o.Close()}};Move-Item -Force -LiteralPath $t -Destination {}",
+        ps_quote(&windows_path(&format!("{dir}/bin"))), ps_quote(&windows_path(tmp)), ps_quote(&windows_path(bin)))
+}
+
+/// `%LOCALAPPDATA%/Hato/daemon` on a Windows OpenSSH host, with forward slashes.
+fn windows_daemon_dir(master: &SshMaster) -> HResult<String> {
+    let (code, out, err) = run_ssh(master, &crate::quoting::windows_script("[Console]::Out.Write($env:LOCALAPPDATA)"), None, Duration::from_secs(30))?;
+    windows_daemon_dir_from(&out).filter(|_| code == 0)
+        .ok_or_else(|| HostError::new("EREMOTE", format!("could not find %LOCALAPPDATA% on the Windows host: {}", err.trim())))
+}
+
+fn windows_daemon_dir_from(local_app_data: &str) -> Option<String> {
+    let local = local_app_data.trim().replace('\\', "/");
+    (is_windows_home(&local) && !local.chars().any(char::is_control)).then(|| format!("{}/Hato/daemon", local.trim_end_matches('/')))
+}
+
+/// `<bin> <args…>` as a command line for the machine's shell: POSIX, or PowerShell on a Windows
+/// OpenSSH host (run in the daemon home).
+fn daemon_command(master: &SshMaster, bin: &str, dir: &str, args: &[&str]) -> String {
+    daemon_command_on(if is_windows_host(master) { RemoteShell::Windows } else { RemoteShell::Posix }, bin, dir, args)
+}
+
+fn daemon_command_on(shell: RemoteShell, bin: &str, dir: &str, args: &[&str]) -> String {
+    match shell {
+        RemoteShell::Windows => {
+            let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+            // Fails only for NUL bytes or bad environment names; neither occurs in daemon paths.
+            crate::quoting::remote_command_on(shell, dir, &windows_path(bin), &args, &[], &[], false).unwrap_or_default()
+        }
+        RemoteShell::Posix => std::iter::once(bin).chain(args.iter().copied()).map(sh_quote).collect::<Vec<_>>().join(" "),
+    }
+}
+
+/// Whether two paths of one daemon binary name the same file (Windows reports `C:\x`, SFTP `/C:/x`).
+fn same_binary(a: &str, b: &str) -> bool {
+    let norm = |p: &str| windows_native_path(&p.replace('\\', "/")).to_ascii_lowercase();
+    a == b || (is_windows_home(a) && is_windows_home(b) && norm(a) == norm(b))
 }
 
 /// Size and SHA-256 of a local daemon binary, remembered while its size and mtime are unchanged
@@ -295,7 +361,7 @@ pub fn ensure_ssh(table: &DaemonTable, master: &Arc<SshMaster>, data_dir: &std::
 
 fn start_ssh(table: &DaemonTable, master: &Arc<SshMaster>, data_dir: &std::path::Path, repo_root: &std::path::Path) -> HResult<DaemonInfo> {
     let (bin, dir) = install(master, data_dir, repo_root, None)?;
-    let (code, out, err) = run_ssh(master, &format!("{} daemon ensure --dir {}", sh_quote(&bin), sh_quote(&dir)), None, Duration::from_secs(60))?;
+    let (code, out, err) = run_ssh(master, &daemon_command(master, &bin, &dir, &["daemon", "ensure", "--dir", &dir]), None, Duration::from_secs(60))?;
     if code != 0 {
         return Err(HostError::new("EREMOTE", format!("starting the daemon failed: {}", err.trim())));
     }
@@ -328,7 +394,7 @@ pub fn force_upgrade_ssh(
     let (bin, dir) = install(master, data_dir, repo_root, cloud.as_ref().map(|c| c.home))?;
     let bin = master.sftp()?.realpath(&bin)?;
     let executable = sh_quote(&bin);
-    let (code, out, _) = run_ssh(master, &format!("{executable} daemon features"), None, Duration::from_secs(30))?;
+    let (code, out, _) = run_ssh(master, &daemon_command(master, &bin, &dir, &["daemon", "features"]), None, Duration::from_secs(30))?;
     let features: Value = serde_json::from_str(out.trim()).unwrap_or(Value::Null);
     if code != 0 || features["abi"] != crate::daemon::ABI || features["version"] != crate::daemon::VERSION
         || !crate::daemon::FEATURES.iter().all(|name| features["features"].as_array().is_some_and(|items| items.iter().any(|f| f == *name))) {
@@ -338,14 +404,14 @@ pub fn force_upgrade_ssh(
     let command = match cloud {
         Some(c) => format!("{executable} cloud upgrade --dir {directory} --relay {} --host-id {} --fingerprint {}",
             sh_quote(c.relay), sh_quote(c.host_id), sh_quote(c.fingerprint)),
-        None => format!("{executable} daemon ensure --force --dir {directory}"),
+        None => daemon_command(master, &bin, &dir, &["daemon", "ensure", "--force", "--dir", &dir]),
     };
     let (code, out, err) = run_ssh(master, &command, None, Duration::from_secs(120))?;
     if code != 0 {
         return Err(HostError::new("EREMOTE", format!("Daemon upgrade failed: {}", err.trim())));
     }
     let status = out.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .find(|status| status["exe"] == bin && status["pid"].is_u64())
+        .find(|status| status["exe"].as_str().is_some_and(|exe| same_binary(exe, &bin)) && status["pid"].is_u64())
         .ok_or_else(|| HostError::new("EREMOTE", "Could not verify the new daemon after upgrade"))?;
     Ok(remember_ssh(table, master, bin, dir, status))
 }
@@ -451,7 +517,7 @@ fn ctl_link(table: &DaemonTable, info: &DaemonInfo, master: Option<&Arc<SshMaste
         return Err(HostError::new("EUNSUPPORTED", "the daemon binary has no ctl-stream"));
     }
     let proc = match master {
-        Some(m) => m.exec(&format!("{} daemon ctl-stream --dir {}", sh_quote(&info.bin), sh_quote(&info.dir)))?,
+        Some(m) => m.exec(&daemon_command(m, &info.bin, &info.dir, &["daemon", "ctl-stream", "--dir", &info.dir]))?,
         None => {
             let mut c = crate::util::command(&info.bin);
             c.args(["daemon", "ctl-stream", "--dir", &info.dir]);
@@ -494,7 +560,7 @@ pub(super) fn reply_value(v: &Value) -> HResult<Value> {
 fn request_once(info: &DaemonInfo, master: Option<&Arc<SshMaster>>, req: &Value) -> HResult<Value> {
     let input = req.to_string().into_bytes();
     let (code, out, err) = match master {
-        Some(m) => run_ssh(m, &format!("{} daemon ctl --dir {}", sh_quote(&info.bin), sh_quote(&info.dir)), Some(&input), Duration::from_secs(600))?,
+        Some(m) => run_ssh(m, &daemon_command(m, &info.bin, &info.dir, &["daemon", "ctl", "--dir", &info.dir]), Some(&input), Duration::from_secs(600))?,
         None => {
             let mut child = crate::util::command(&info.bin).args(["daemon", "ctl", "--dir", &info.dir]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
                 .spawn().map_err(HostError::io)?;
@@ -543,6 +609,16 @@ mod tests {
         assert_eq!(platform("MINGW64_NT-10.0-19045 x86_64"), Some(("windows", "x86_64")));
         assert!(is_windows_home("/C:/Users/me") && is_windows_home("d:\\x") && !is_windows_home("/home/me") && !is_windows_home("/c"));
         assert_eq!(windows_arch("AMD64"), "x86_64");
+        assert_eq!(windows_daemon_dir_from("C:\\Users\\me\\AppData\\Local\r\n").as_deref(), Some("C:/Users/me/AppData/Local/Hato/daemon"));
+        assert_eq!(windows_daemon_dir_from(""), None);
+        assert_eq!(windows_daemon_dir_from("/home/me"), None);
+        assert!(same_binary("C:\\Users\\Me\\hato-1.exe", "/C:/Users/me/hato-1.exe") && !same_binary("C:/a.exe", "C:/b.exe"));
+        assert_eq!(daemon_command_on(RemoteShell::Posix, "/h/.hato/bin/hato-1", "/h/.hato", &["daemon", "ensure", "--dir", "/h/my dir"]),
+            "/h/.hato/bin/hato-1 daemon ensure --dir '/h/my dir'");
+        let windows = daemon_command_on(RemoteShell::Windows, "C:/Users/me/AppData/Local/Hato/daemon/bin/hato-1.exe", "C:/Users/me/AppData/Local/Hato/daemon", &["daemon", "ctl", "--dir", "C:/Users/me/AppData/Local/Hato/daemon"]);
+        assert!(windows.starts_with("powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand "), "{windows}");
+        let script = windows_upload_script("C:/U/Hato/daemon", "C:/U/Hato/daemon/bin/hato-1.exe.part-ab", "C:/U/Hato/daemon/bin/hato-1.exe");
+        assert!(script.contains("$d='C:\\U\\Hato\\daemon\\bin'") && script.contains("-Destination 'C:\\U\\Hato\\daemon\\bin\\hato-1.exe'"), "{script}");
         assert_eq!(windows_arch("arm64"), "aarch64");
         assert_eq!(scoped_key("terminals", "ws:1/main").unwrap(), "terminals/ws:1/main");
         assert!(scoped_key("terminals", "a b").is_err());
