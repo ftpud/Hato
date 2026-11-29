@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
   "branch": "experimental",
-  "revision": "01520a83a95d03df71dac7431ff7bc3dbdd07928",
-  "baseUrl": "https://raw.githubusercontent.com/ftpud/Hato-plugins/01520a83a95d03df71dac7431ff7bc3dbdd07928/",
+  "revision": "c831d561476e1bbe3ca5c4db41e441977537f6f5",
+  "baseUrl": "https://raw.githubusercontent.com/ftpud/Hato-plugins/c831d561476e1bbe3ca5c4db41e441977537f6f5/",
   "modules": [
     {
       "id": "persistence",
       "kind": "service",
       "manifest": {
-        "path": "packages/foundation/0.1.71/persistence/manifest.json",
-        "sha256": "4d029445d66657224117f4942a765d3b399395dba26962ec80850ff9f78cc811"
+        "path": "packages/foundation/0.1.72/persistence/manifest.json",
+        "sha256": "124adacfaa6fa2d5b31bc44030c161300e6c33d1b9c3364bbc500e30b44c486e"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.71/persistence/dist/persistence.mjs",
+        "path": "packages/foundation/0.1.72/persistence/dist/persistence.mjs",
         "sha256": "65c8f072de4684cf3b9653713eb087b1104cb0d52f80505bd50a9eba9c574fdb"
       }
     },
@@ -20,11 +20,11 @@
       "id": "workspace",
       "kind": "service",
       "manifest": {
-        "path": "packages/foundation/0.1.71/workspace/manifest.json",
-        "sha256": "e0b3c858e9586406c4e6622a5232a6a60d86c6203eeb3ba220c507e52651d0b9"
+        "path": "packages/foundation/0.1.72/workspace/manifest.json",
+        "sha256": "164286624437bcd4609a2a59868834e842481e7e248d3c37d1a17a1938393aea"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.71/workspace/dist/workspace.mjs",
+        "path": "packages/foundation/0.1.72/workspace/dist/workspace.mjs",
         "sha256": "2ee50100da7baefe1c41e67847356c334cf5ff29972d8642ba8cf7b1926a73db"
       }
     },
@@ -32,11 +32,11 @@
       "id": "projects",
       "kind": "service",
       "manifest": {
-        "path": "packages/foundation/0.1.71/projects/manifest.json",
-        "sha256": "a10b1561b2814bb3e46c6a1cc7944619c47eb980d7e2c9a1b00231d3041554f5"
+        "path": "packages/foundation/0.1.72/projects/manifest.json",
+        "sha256": "5ab31bafe612d10a04459a899f3d266781e211132c267c2ed734b2cc365bb3c0"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.71/projects/dist/projects.mjs",
+        "path": "packages/foundation/0.1.72/projects/dist/projects.mjs",
         "sha256": "bbbd0cf69478708230546bd1c78e6811c128618313eb0759825bfdd376f9c6f5"
       }
     },
@@ -44,11 +44,11 @@
       "id": "files",
       "kind": "service",
       "manifest": {
-        "path": "packages/foundation/0.1.71/files/manifest.json",
-        "sha256": "2b3eca7d95d177d626da2fafa88b329c59c6a30033bf0648c2727b3816f93fcf"
+        "path": "packages/foundation/0.1.72/files/manifest.json",
+        "sha256": "37ba706f3783f50baf3e811acbbb5d29bef27fff7d9578ee8b9b60b45bcaa3dc"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.71/files/dist/files.mjs",
+        "path": "packages/foundation/0.1.72/files/dist/files.mjs",
         "sha256": "97b3b0ea79d7aa2b1f0d03b04c2984bb4eb84e8b96ac8f438c250ec193b13ac6"
       }
     },
@@ -56,11 +56,11 @@
       "id": "terminals",
       "kind": "service",
       "manifest": {
-        "path": "packages/foundation/0.1.71/terminals/manifest.json",
-        "sha256": "d84ecf8e35120fe5e528aa22f50f5d4e667c847f66488f03daf1af9b0c939efb"
+        "path": "packages/foundation/0.1.72/terminals/manifest.json",
+        "sha256": "15714b8e9f435770fa1c6690821ac1408a655f7fb530ffc945e3b048eb76a2ab"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.71/terminals/dist/terminals.mjs",
+        "path": "packages/foundation/0.1.72/terminals/dist/terminals.mjs",
         "sha256": "7beedec274546e27976ce1838d3f42c7fbbe93ac17886b4f5feaadda7fefc2bd"
       }
     },
@@ -68,11 +68,11 @@
       "id": "workspace-layout",
       "kind": "ui",
       "manifest": {
-        "path": "packages/foundation/0.1.71/workspace-layout/manifest.json",
-        "sha256": "d8886356fd3f39a185d4d8599daa50018b9efe4aefc4648e372da4b25f1e0fa8"
+        "path": "packages/foundation/0.1.72/workspace-layout/manifest.json",
+        "sha256": "69cbd8c4dea87ae4ed866f2cf3370e84566216baaace9e914548415242b4bd6a"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.71/workspace-layout/dist/workspace-layout.mjs",
+        "path": "packages/foundation/0.1.72/workspace-layout/dist/workspace-layout.mjs",
         "sha256": "10715f500eb7e23ddac315eba90e9e180f459578fa391b46d1c54bb9929809b7"
       }
     },
@@ -80,23 +80,23 @@
       "id": "settings",
       "kind": "ui",
       "manifest": {
-        "path": "packages/foundation/0.1.71/settings/manifest.json",
-        "sha256": "06deed7f4b479940266adf12afac52636e9fb9c84106d5b3c36daa4e67941945"
+        "path": "packages/foundation/0.1.72/settings/manifest.json",
+        "sha256": "07838fdffc53fe2e6bb09b9c14bce975055ef161c86ad5c1cca40f471faebe20"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.71/settings/dist/settings.mjs",
-        "sha256": "dbca269c81637cc8437d312d1c5b4595eee84fd37ff173e41666f0cd5c2cb475"
+        "path": "packages/foundation/0.1.72/settings/dist/settings.mjs",
+        "sha256": "f188d25542be3bbff149d81aa838c7a1c415a0197cc97a7c0745a356a9ead225"
       }
     },
     {
       "id": "module-dev",
       "kind": "service",
       "manifest": {
-        "path": "packages/foundation/0.1.71/module-dev/manifest.json",
-        "sha256": "9fa3fff8531485377367d6f7cf957418f3cea303004dfb27f912e91ba321f359"
+        "path": "packages/foundation/0.1.72/module-dev/manifest.json",
+        "sha256": "49682bc5660f5f98bdc4fcc306e7ccdd0a014a8e5977c2c99c7f56c6841600d9"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.71/module-dev/dist/module-dev.mjs",
+        "path": "packages/foundation/0.1.72/module-dev/dist/module-dev.mjs",
         "sha256": "2f4012665097f46a08db6bf352ededd4289dd34a9b0ca419e203ff7148549714"
       }
     },
@@ -104,11 +104,11 @@
       "id": "explorer",
       "kind": "ui",
       "manifest": {
-        "path": "packages/foundation/0.1.71/explorer/manifest.json",
-        "sha256": "56423a20ecfe3365467f8064c21a1e30df4c8b370ed51a42ede17a6e2cab83d7"
+        "path": "packages/foundation/0.1.72/explorer/manifest.json",
+        "sha256": "a5a16b304b9db57c4664459d4e230882aed066f8c9a0daf738424b096804157e"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.71/explorer/dist/explorer.mjs",
+        "path": "packages/foundation/0.1.72/explorer/dist/explorer.mjs",
         "sha256": "61f263325281e5c6659911c31bf7e5f117b3446c35c505ebd0765567bb75f934"
       }
     },
@@ -116,11 +116,11 @@
       "id": "viewer",
       "kind": "ui",
       "manifest": {
-        "path": "packages/foundation/0.1.71/viewer/manifest.json",
-        "sha256": "1a74df6290d956ed563ea72fb3437f26465b083e249440aaa3174ed3d05f47a5"
+        "path": "packages/foundation/0.1.72/viewer/manifest.json",
+        "sha256": "7ad6b5a66c3b2693932a7636f9fa6c4bfc17606b2dba0edd0b17efd1ee65f5c9"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.71/viewer/dist/viewer.mjs",
+        "path": "packages/foundation/0.1.72/viewer/dist/viewer.mjs",
         "sha256": "750783ecca717b11dc768729c99bd7e2b3603e5d5d5ae871cfe5b2a22d6c95f8"
       }
     },
@@ -128,11 +128,11 @@
       "id": "terminal-panel",
       "kind": "ui",
       "manifest": {
-        "path": "packages/foundation/0.1.71/terminal-panel/manifest.json",
-        "sha256": "fe97349347e615bcb958331a53061021fd12503eaf117cc4de3e6b36451af537"
+        "path": "packages/foundation/0.1.72/terminal-panel/manifest.json",
+        "sha256": "ac60256cbfbec57aa3b508ba85ae32506f084b1ed4c15d14c9e1ec82eb97a681"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.71/terminal-panel/dist/terminal-panel.mjs",
+        "path": "packages/foundation/0.1.72/terminal-panel/dist/terminal-panel.mjs",
         "sha256": "b6adcbc50d9fdb4d5d541435ab7006539c4ec4a57eadc9c7b7a975650758b714"
       }
     },
@@ -140,11 +140,11 @@
       "id": "projects-panel",
       "kind": "ui",
       "manifest": {
-        "path": "packages/foundation/0.1.71/projects-panel/manifest.json",
-        "sha256": "4e54cc6556900cc8403d608950cc012aa55a40821a2ba0bf8cda37a0671c9ab1"
+        "path": "packages/foundation/0.1.72/projects-panel/manifest.json",
+        "sha256": "e1d7a49458d28476177016d793f9389c8ff202267b622bbc0d024cdb6795ff4f"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.71/projects-panel/dist/projects-panel.mjs",
+        "path": "packages/foundation/0.1.72/projects-panel/dist/projects-panel.mjs",
         "sha256": "fec94b43763f1c3e25c406fa66bc815490105e8eff4a59a4eb5cf92cdaf502f7"
       }
     },
@@ -152,11 +152,11 @@
       "id": "left-sidebar",
       "kind": "ui",
       "manifest": {
-        "path": "packages/foundation/0.1.71/left-sidebar/manifest.json",
-        "sha256": "bf87dac4733201eb9f890a4c103d5aba8d9b663a1a9f2f60b96ee5ce35b21ac2"
+        "path": "packages/foundation/0.1.72/left-sidebar/manifest.json",
+        "sha256": "4b009dd0cc6cf17d51d4bfa612092904545c0c8fbf37de830592c71ee6386f35"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.71/left-sidebar/dist/left-sidebar.mjs",
+        "path": "packages/foundation/0.1.72/left-sidebar/dist/left-sidebar.mjs",
         "sha256": "160cd412737fbf5c7862db26b6cf73c88e5225d748be11351ac4b2a66f18a706"
       }
     },
@@ -164,11 +164,11 @@
       "id": "sidebar",
       "kind": "ui",
       "manifest": {
-        "path": "packages/foundation/0.1.71/sidebar/manifest.json",
-        "sha256": "b33da9297b0c3f67df450fe33fedc9cc07ff3b40138b41d0076808577e611787"
+        "path": "packages/foundation/0.1.72/sidebar/manifest.json",
+        "sha256": "7ac19fc82f9073429382a976aee594d7913b12b992fbab26b77f1cde26ecb2bb"
       },
       "bundle": {
-        "path": "packages/foundation/0.1.71/sidebar/dist/sidebar.mjs",
+        "path": "packages/foundation/0.1.72/sidebar/dist/sidebar.mjs",
         "sha256": "aee1d1a5534b06bcbbab9c782a3314eb902e001b7c9bf9ccb2d2be5e2c06bf2e"
       }
     },
