@@ -103,3 +103,32 @@ test('roots leaving a working list keep their final child states for a short tim
   trackFinishedSubagents(store, new Set(), new Set(), () => undefined, 30000);
   assert.equal(store.size, 0, 'expired');
 });
+
+test('a desktop chat that continues after its subagent finishes is not reported done (#29)', async () => {
+  const { default: acp } = await load('Hato-plugins/modules/services/acp/src/index.ts');
+  const { isTaggedChildTraffic } = await load('sdk/acp-subagents.ts');
+  assert.equal(isTaggedChildTraffic({ update: { _meta: { 'opencode/child-session': { id: 'c' } } } }), true);
+  assert.equal(isTaggedChildTraffic({ update: { sessionUpdate: 'agent_message_chunk' } }), false);
+  let feed;
+  const events = [];
+  const ctx = { modules: { call: async () => [] }, log: { info() {}, warn() {} }, state: { set() {} }, events: { emit: (topic, value) => events.push({ topic, value }) }, host: {
+    plugins: { list: async () => ({ plugins: builtinPlugins() }) },
+    streams: { listen: async (_, opts, cb) => { if (opts.channel === 'stdout') feed = cb; } },
+    process: { write: async () => {} },
+  } };
+  await acp.activate(ctx, { conns: [{ conversationId: 'conversation', sessionId: 'root', proc: 'p', status: 'ready', stderrTail: '', nextId: 1, commands: [], configOptions: null, childSessions: {} }] });
+  const send = (sessionId, update) => feed(JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update } }) + '\n');
+  const status = () => acp.methods.state(ctx, { conversationId: 'conversation' }).status;
+  send('root', association('child', { state: 'running' }, { title: 'Reviewer' }));
+  assert.equal(status(), 'ready', 'the parent turn ended; only its subagent works');
+  send('root', { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'child-only' }, _meta: { 'opencode/child-session': { id: 'child' } } });
+  send('child', { sessionUpdate: 'state_update', state: 'idle', stopReason: 'end_turn' });
+  assert.equal(status(), 'busy', 'the parent is not done when its subagent finishes');
+  send('root', { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Using the review' } });
+  assert.equal(status(), 'busy');
+  const end = Date.now() + 8000;
+  while (status() !== 'ready' && Date.now() < end) await new Promise(r => setTimeout(r, 25));
+  assert.equal(status(), 'ready', 'it is done once it goes quiet');
+  assert.ok(events.some(e => e.topic === 'acp.turnEnded'));
+  assert.deepEqual(events.filter(e => e.topic === 'acp.update').map(e => e.value.update.content.text), ['Using the review'], 'tagged child traffic stays out of the parent transcript');
+});

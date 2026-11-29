@@ -294,6 +294,10 @@ test('background runner advertises boolean config, preserves structured cost and
   assert.deepEqual(assistantInserts().map(w => [w.args[8], w.args[2]]), [['live-1', 'one'], ['live-2', 'three']]);
   assert.ok(dbWrites.some(w => w.sql.startsWith('UPDATE messages SET text=text||?') && w.args[0] === ' two'));
 
+  // Unprompted output is work in progress (#29): reconnect once the agent has gone quiet.
+  assert.equal((await mod.methods.list())[0].status, 'busy');
+  const quiet = Date.now() + 5000;
+  while ((await mod.methods.list())[0].status !== 'ready' && Date.now() < quiet) await new Promise(r => setTimeout(r, 25));
   await mod.methods.reconnect(ctx, { id: 'chat' });
   assert.equal(assistantInserts().length, 2, 'session/load replay must not duplicate the persisted reply');
   await mod.methods.stop(ctx, { id: 'chat' });
@@ -440,4 +444,31 @@ test('fallback progress instructions refresh when Workspace MCP changes without 
  assert.match(second.params.prompt[0].text,/report_progress tool/);assert.match(second.params.prompt[0].text,/Second/);
  assert.equal((await mod.methods.list())[0].contextSent,true);
  await mod.methods.stop(ctx,{id:'chat'});
+});
+
+test('a background agent that continues after its subagent finishes stays working (#29)', async () => {
+  const mod = (await load('Hato-plugins/modules/services/agent-runner/src/index.ts')).default;
+  const { ctx, requests, listeners, dbWrites } = harness();
+  await mod.activate(ctx);
+  await mod.methods.create(ctx, { spec: spec() });
+  await mod.methods.send(ctx, { id: 'chat', text: 'Delegate the review' });
+  const feed = msg => listeners.get('process')(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
+  const send = (sessionId, update) => feed({ method: 'session/update', params: { sessionId, update } });
+  const status = async () => (await mod.methods.view(ctx, { id: 'chat', limit: 50 })).session.status;
+  const until = async (fn, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await new Promise(r => setTimeout(r, 25)); } return false; };
+  send('provider-session', { sessionUpdate: 'subagent_update', sessionId: 'child', title: 'Reviewer', state: { state: 'running' } });
+  // The parent's own prompt ends while its subagent keeps working in the background.
+  feed({ id: requests.find(r => r.method === 'session/prompt').id, result: { stopReason: 'end_turn' } });
+  assert.ok(await until(async () => await status() === 'ready'));
+  // Child traffic tagged onto the root session stays out of the parent's transcript.
+  send('provider-session', { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'child-only text' }, _meta: { 'opencode/child-session': { id: 'child' } } });
+  send('child', { sessionUpdate: 'state_update', state: 'idle', stopReason: 'end_turn' });
+  assert.equal(await status(), 'busy', 'the parent is not done when its subagent finishes');
+  send('provider-session', { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Using the review' } });
+  await new Promise(r => setTimeout(r, 800));
+  assert.equal(await status(), 'busy', 'continued work keeps it busy');
+  assert.ok(await until(async () => await status() === 'ready'), 'it is done once it goes quiet');
+  const texts = dbWrites.filter(w => w.sql.startsWith('INSERT INTO messages')).map(w => String(w.args[2]));
+  assert.ok(texts.some(t => t.includes('Using the review')));
+  assert.ok(!texts.some(t => t.includes('child-only text')));
 });

@@ -19,6 +19,15 @@ const own = (children: AcpSubagents, id: string) => Object.prototype.hasOwnPrope
 const label = (v: unknown) => typeof v === "string" ? v.slice(0, 200) : undefined;
 export const hasWorkingSubagents = (children?: AcpSubagents) => Object.values(children || {}).some(c => c.state === "running" || c.state === "requires_action");
 export const knownSubagent = (children: AcpSubagents, id: unknown): id is string => validId(id) && own(children, id);
+/** Child traffic re-sent on the root session with an OpenCode child tag (legacy tags and
+ *  `child_update` replays). It belongs to the child: never the parent's transcript or turn. */
+export const isTaggedChildTraffic = (params: any) => {
+  const meta = params?.update?._meta?.["opencode/child-session"] ?? params?._meta?.["opencode/child-session"];
+  return !!meta && typeof meta === "object" && !Array.isArray(meta);
+};
+/** How long a parent whose own turn already ended counts as working after its last subagent
+ *  finishes: agents continue with the subagents' results without a new prompt. */
+export const SUBAGENT_CONTINUATION_MS = 5000;
 export function disconnectSubagents(children?: AcpSubagents): AcpSubagents {
   return Object.fromEntries(Object.entries(children || {}).map(([id, c]) => [id, { ...c, state: "unknown", stopReason: undefined, progress: undefined, progressTail: undefined }]));
 }
