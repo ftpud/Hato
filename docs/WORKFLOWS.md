@@ -70,10 +70,12 @@ Prompts. Cancelling a run calls `workflowBlock.cancel`; a call that ignores it i
 5 seconds. Step blocks have a timeout (default 1800 s, at most 30 min per call).
 
 A block whose plugin is missing or disabled on the run machine fails validation. The designer
-shows why on the block. A different plugin version than the one the block was configured with
-is a warning. If a plugin is disabled or reloads during a run, only that block fails; the run
-continues. A contribution's `cloud` setting (`none`, `status` or `interact`) controls what Hato
-Cloud may see or do. The desktop gateway applies it to `cloud` callers.
+shows why on the block. Enabled workflow-block plugins are mirrored to the local daemon and, when
+workspace auto-push is allowed, to SSH daemons. An open designer refreshes its palette after plugin
+changes. A different plugin version than the one the block was configured with is a warning. If a
+plugin is disabled or reloads during a run, only that block fails; the run continues. A
+contribution's `cloud` setting (`none`, `status` or `interact`) controls what Hato Cloud may see or
+do. The desktop gateway applies it to `cloud` callers.
 
 The plugin must opt in to being called with `"callableBy": {"workflow-runner": ["workflowBlock."]}`
 (approved as "Lets workflows run its blocks"). To use the runner API it lists `workflow-runner` in

@@ -42,6 +42,10 @@ export interface Contributions {
   barItems: BarItemContribution[];
 }
 
+/** Enabled service plugin whose workflow blocks must run beside workflow-runner on the daemon. */
+export const isWorkflowBlockPlugin = (p: Pick<PluginInfo, "enabled" | "kind" | "runsOn" | "contributes">) =>
+  !!p?.enabled && p.kind === "service" && p.runsOn !== "ui" && Array.isArray(p.contributes?.workflowBlocks) && p.contributes.workflowBlocks.length > 0;
+
 const isObj = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
 const isId = (x: unknown): x is string => typeof x === "string" && /^[a-z0-9][a-z0-9._-]{0,47}$/i.test(x);
 

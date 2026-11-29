@@ -31,8 +31,13 @@ const JIRA = {
 };
 
 test('contributions are validated, merged into the catalog and checked by validateWorkflow', async () => {
-  const W = await load('sdk/workflows.ts');
+  const W = await load('sdk/workflows.ts'), P = await load('sdk/plugins.ts');
   const blocks = W.collectWorkflowBlocks([JIRA, { ...JIRA, id: 'off', enabled: false, contributes: { workflowBlocks: [{ type: 'off.x', label: 'X' }] } }, { id: 'none', enabled: true, contributes: null }]);
+  assert.equal(P.isWorkflowBlockPlugin({ ...JIRA, kind: 'service', runsOn: 'either' }), true);
+  assert.equal(P.isWorkflowBlockPlugin({ ...JIRA, kind: 'service', runsOn: 'workspace' }), true);
+  assert.equal(P.isWorkflowBlockPlugin({ ...JIRA, kind: 'service', runsOn: 'ui' }), false);
+  assert.equal(P.isWorkflowBlockPlugin({ ...JIRA, enabled: false, kind: 'service', runsOn: 'either' }), false);
+  assert.equal(P.isWorkflowBlockPlugin({ ...JIRA, contributes: {}, kind: 'service', runsOn: 'either' }), false);
   assert.deepEqual(blocks.map(b => b.type), ['jira.create_issue', 'jira.approve', 'jira.watch', 'jira.tools']);
   const create = blocks[0];
   assert.deepEqual(create.settings.map(s => s.key), ['project', 'kind', 'token']);
@@ -74,6 +79,34 @@ test('contributions are validated, merged into the catalog and checked by valida
   assert.deepEqual(W.stripSecretConfig(def, blocks).blocks[1].config, { kind: 'Epic' });
   // Template settings render; secrets are not part of rendered config.
   assert.deepEqual(W.renderBlockConfig(create, { project: 'P-{{input}}', token: 'x' }, 'in', new Map()), { project: 'P-in', kind: 'Task' });
+});
+
+test('generated block IDs sanitize plugin type namespaces and stay unique', async () => {
+  const W = await load('sdk/workflows.ts');
+  const def = { blocks: [] };
+  const first = W.newBlockId(def, 'example-blocks.approval');
+  assert.equal(first, 'example-blocks-approval-1');
+  assert.match(first, /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/);
+  def.blocks.push({ id: first });
+  assert.equal(W.newBlockId(def, 'example-blocks.approval'), 'example-blocks-approval-2');
+  assert.equal(W.newBlockId({ blocks: [] }, '...'), 'block-1');
+});
+
+test('local workflow-block plugins are mirrored to the daemon and disabled copies are stopped', async () => {
+  const { syncLocalWorkflowBlockPlugins } = await load('Hato-plugins/modules/services/workflows/src/index.ts');
+  const contributes = { workflowBlocks: [{ type: 'x.block', label: 'X' }] };
+  const plugin = (id, enabled = true, kind = 'service', runsOn = 'either') => ({ id, enabled, kind, runsOn, contributes });
+  const calls = [], warnings = [];
+  const ctx = { host: {
+    plugins: { list: async () => ({ plugins: [plugin('example-blocks'), plugin('disabled-blocks', false), plugin('ui-blocks', true, 'ui'), { id: 'ordinary', enabled: true, kind: 'service', runsOn: 'workspace', contributes: {} }] }) },
+    daemon: { request: async (_target, op, args) => { calls.push([op, args.id]); return { active: true }; } },
+  }, log: { warn: (...a) => warnings.push(a.join(' ')) } };
+  await syncLocalWorkflowBlockPlugins(ctx, { kind: 'local' }, [plugin('example-blocks'), plugin('disabled-blocks')]);
+  assert.deepEqual(calls, [['plugins.push', 'example-blocks'], ['plugins.disable', 'disabled-blocks']]);
+  assert.deepEqual(warnings, []);
+  calls.length = 0;
+  await syncLocalWorkflowBlockPlugins(ctx, { kind: 'ssh' }, [plugin('example-blocks')]);
+  assert.deepEqual(calls, [], 'remote daemons use the policy-controlled remote runtime flow');
 });
 
 test('cards are bounded data and the Cloud view follows each block\'s cloud setting', async () => {
@@ -305,12 +338,12 @@ test('the designer offers plugin blocks, generates their settings form and rende
   const W = await load('sdk/workflows.ts');
   const blocks = W.collectWorkflowBlocks([JIRA]);
   const mod = (await load('Hato-plugins/modules/ui/workflows-panel/src/index.ts')).default;
-  const calls = [];
+  const calls = [], events = new Map();
   const def = { id: 'wf', name: 'WF', version: 1, createdAt: '', updatedAt: '', blocks: [
     B('c', 'jira.create_issue', { config: { project: 'P' }, position: { x: 10, y: 10 } }), B('done', 'text', { prompt: 'x', position: { x: 300, y: 10 } }),
     B('m', 'missing.thing', { position: { x: 10, y: 200 } }),
   ], edges: [] };
-  const ctx = { events: { on() {}, emit() {} }, state: { set() {}, get: k => k === 'workspace.selected' ? { id: 'ws', name: 'WS', location: 'local' } : { workflows: true }, watch() {} }, ui: { invalidate() {} },
+  const ctx = { events: { on(topic, fn) { events.set(topic, fn); }, emit() {} }, state: { set() {}, get: k => k === 'workspace.selected' ? { id: 'ws', name: 'WS', location: 'local' } : { workflows: true }, watch() {} }, ui: { invalidate() {} },
     modules: { async call(module, method, args) {
       calls.push([method, args]);
       if (method === 'catalog') return { profiles: [], skills: [], agentFiles: [], mcps: [], templates: [], blocks, plugins: [{ id: 'jira', enabled: true }], workspace: { location: 'local' } };
@@ -348,6 +381,11 @@ test('the designer offers plugin blocks, generates their settings form and rende
   assert.ok(nodes().some(n => /stored on the run machine/.test(n.text || '')));
   await event('connect', { from: 'c', to: 'done' });
   assert.deepEqual(canvas().edges.map(e => [e.from, e.to, e.label]), [['c', 'done', 'created']], 'connections from routed blocks become named paths');
+  const catalogs = calls.filter(c => c[0] === 'catalog').length;
+  events.get('kernel.modules.changed')?.({});
+  await sleep(80);
+  assert.ok(calls.filter(c => c[0] === 'catalog').length > catalogs, 'plugin changes refresh an open designer catalog');
+  assert.equal(mod.snapshot().draft.blocks[0].config.kind, 'Bug', 'catalog refresh keeps the open draft');
   mod.deactivate();
 
   const P = await load('Hato-plugins/modules/ui/workflows-panel/src/plugin-blocks.ts');

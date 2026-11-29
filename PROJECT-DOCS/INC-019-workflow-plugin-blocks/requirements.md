@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | Delivered (`experimental` branch) |
 | Period | 2026-11-29 |
-| Commits | Hato-plugins `3a445d1` runner, gateway, designer, example plugin · Hato: SDK contract, kernel callee grant, live daemon plugin swap, tests and docs |
+| Commits | Hato-plugins `3a445d1` runner, gateway, designer, example plugin · Hato-plugins `cf32cae` discovery, daemon sync, palette refresh and block-ID follow-ups · Hato: SDK contract, kernel callee grant, live daemon plugin swap, tests and docs |
 | Tracking | Epic [#28](https://github.com/ftpud/Hato/issues/28) · phases #22–#26 (label `INC-019`) |
 | Related docs | [design.md](design.md) (full design and phase checklist), `docs/WORKFLOWS.md`, `docs/PLUGINS.md`, `HatoCloud/TODO-remote-control.md` |
 
@@ -138,3 +138,11 @@ The detailed checklists are in [design.md](design.md).
   health check, `Kernel::swap_approved`) instead of restarting, so it keeps its state. If the
   live swap fails, the plugin is restarted as before.
 - Open question resolved: blocks store `pluginVersion`, and a mismatch is a validation warning.
+
+## Follow-ups
+
+- 2026-11-30: Mirror enabled workflow-block plugins to the local daemon, include them in the
+  policy-controlled SSH auto-push set, invalidate workflow catalog caches on plugin changes, and
+  refresh an open designer without losing its draft. Sanitize namespaced plugin types when
+  generating block IDs. Bump the workflow runtime to version 15 and probe `blockTypes` so a stale
+  daemon cannot silently present an empty plugin palette.

@@ -7,7 +7,7 @@ import type { ChatMessage, PluginInfo } from "./types";
 import type { AgentMcp, AgentProfile } from "./persistent-agents";
 
 /** Bumped whenever the daemon runtime changes behavior; the gateway pushes a newer runtime when idle. */
-export const WORKFLOW_RUNNER_VERSION = "14";
+export const WORKFLOW_RUNNER_VERSION = "15";
 
 export type WorkflowBlockType =
   | "start_button" | "start_input" | "ai" | "chatbox" | "skill" | "mcp" | "task_controls" | "terminal_control"
@@ -661,7 +661,8 @@ export function renderPrompt(template: string, input: string, outputs: Map<strin
 }
 
 export const newBlockId = (def: WorkflowDefinition, type: string) => {
-  const base = type.replace(/_/g, "-");
+  // Plugin types are namespaced (`plugin.block`), but workflow block IDs deliberately are not.
+  const base = (type.replace(/_/g, "-").replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "block").slice(0, 72);
   for (let i = 1; ; i++) if (!def.blocks.some(b => b.id === `${base}-${i}`)) return `${base}-${i}`;
 };
 export const newEdgeId = (def: WorkflowDefinition, from: string, to: string) => {

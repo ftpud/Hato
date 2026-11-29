@@ -28,8 +28,9 @@ A plugin adds workflow block types without changing Hato (INC-019). The working 
 - Contributions are validated by `collectWorkflowBlocks` (`sdk/workflows.ts`). Malformed entries
   are skipped silently: a namespace other than your plugin id, an unknown setting type, a select
   without options or an invalid route name.
-- The plugin must be installed and enabled on the machine that runs the workflow. For remote
-  workspaces, that is the daemon.
+- The plugin must be installed and enabled on the machine that runs the workflow. Local workspaces
+  mirror enabled workflow-block plugins to the local daemon; SSH workspaces include them in the
+  policy-controlled workspace auto-push set.
 
 ## Methods the plugin implements
 
