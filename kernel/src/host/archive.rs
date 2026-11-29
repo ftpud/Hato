@@ -268,15 +268,29 @@ fn single_child_dir(dir: &Path) -> Result<Option<PathBuf>> {
     })
 }
 
+/// Windows: a virus scanner (or the search indexer) briefly opens freshly extracted files, and a
+/// directory with an open file inside cannot be renamed ("Access is denied"). Retry for a while.
+fn rename_retrying(from: &Path, to: &Path) -> std::io::Result<()> {
+    let deadline = std::time::Instant::now() + Duration::from_secs(if cfg!(windows) { 60 } else { 0 });
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && std::time::Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            other => return other,
+        }
+    }
+}
+
 /// Replace `dest` with `source` (same filesystem), keeping the old copy until the move succeeded.
 fn swap_into(source: &Path, dest: &Path) -> Result<()> {
     let backup = dest.with_file_name(format!(".{}-previous-{}", dest.file_name().unwrap_or_default().to_string_lossy(), crate::util::random_hex(4)));
     let existed = std::fs::symlink_metadata(dest).is_ok();
     if existed {
-        std::fs::rename(dest, &backup).with_context(|| format!("moving the previous {} aside", dest.display()))?;
+        rename_retrying(dest, &backup).with_context(|| format!("moving the previous {} aside", dest.display()))?;
     }
-    if let Err(e) = std::fs::rename(source, dest) {
-        if existed { let _ = std::fs::rename(&backup, dest); }
+    if let Err(e) = rename_retrying(source, dest) {
+        if existed { let _ = rename_retrying(&backup, dest); }
         return Err(anyhow!(e).context(format!("installing into {}", dest.display())));
     }
     if existed {

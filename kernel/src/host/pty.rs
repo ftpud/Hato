@@ -108,7 +108,21 @@ pub struct PtySpec {
     pub answer_queries: bool,
 }
 
+/// Windows keeps "ignore Ctrl+C" as a process attribute that children inherit: when Hato was
+/// started by a parent that set it (CREATE_NEW_PROCESS_GROUP, `start /b`, many launchers and
+/// tools), every program in its terminals would ignore Ctrl+C. Clear it before the first ConPTY
+/// program starts. Hato itself has no console as a GUI app, so this changes nothing else for it.
+#[cfg(windows)]
+fn allow_ctrl_c_in_terminals() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| unsafe {
+        windows_sys::Win32::System::Console::SetConsoleCtrlHandler(None, 0);
+    });
+}
+
 pub fn open(spec: PtySpec) -> HResult<Arc<PtySession>> {
+    #[cfg(windows)]
+    if spec.remote.is_none() { allow_ctrl_c_in_terminals(); }
     let cols = spec.cols.clamp(10, 1000);
     let rows = spec.rows.clamp(3, 500);
     let (backend, reader, writer, description, local) = match &spec.remote {
