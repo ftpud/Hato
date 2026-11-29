@@ -35,7 +35,9 @@ export type PlatformId = "windows" | "macos" | "linux";
 export const PLATFORM_LABELS: Record<PlatformId, string> = { windows: "Windows", macos: "macOS", linux: "Linux" };
 /** `untested` runs with a warning; `unsupported` does not run (the kernel refuses to start such a plugin
  *  on that OS). `requires` names tools needed on that OS (providers; see `REQUIRED_TOOLS`). */
-export interface PlatformSupport { status: "supported" | "untested" | "unsupported"; requires?: { tool: string; env?: string }[]; note?: string }
+export interface PlatformSupport { status: "supported" | "untested" | "unsupported"; requires?: { tool: string; env?: string }[]; note?: string;
+  /** The tool version (an ACP adapter's npm version) `status` was established with. */
+  testedVersion?: string }
 export type PlatformSupportMap = Partial<Record<PlatformId, PlatformSupport>>;
 
 /** A validated `platforms` map (unknown OSes, statuses and malformed entries are dropped). */
@@ -47,7 +49,8 @@ export function parsePlatforms(raw: unknown): PlatformSupportMap | undefined {
     if (!e || !["supported", "untested", "unsupported"].includes(e.status)) continue;
     const requires = Array.isArray(e.requires) ? e.requires.filter((r: any) => typeof r?.tool === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(r.tool)
       && (r.env === undefined || /^[A-Z][A-Z0-9_]{0,63}$/.test(r.env))).map((r: any) => ({ tool: r.tool, ...(r.env ? { env: r.env } : {}) })) : [];
-    out[id] = { status: e.status, ...(requires.length ? { requires } : {}), ...(typeof e.note === "string" ? { note: e.note.slice(0, 500) } : {}) };
+    const tested = typeof e.testedVersion === "string" && /^[0-9A-Za-z.+-]{1,40}$/.test(e.testedVersion) ? { testedVersion: e.testedVersion } : {};
+    out[id] = { status: e.status, ...(requires.length ? { requires } : {}), ...(typeof e.note === "string" ? { note: e.note.slice(0, 500) } : {}), ...tested };
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -57,6 +60,14 @@ export function parsePlatforms(raw: unknown): PlatformSupportMap | undefined {
 export function supportOn(platforms: PlatformSupportMap | undefined | null, os: MachineOs): PlatformSupport {
   const declared = os === "posix" ? undefined : platforms?.[os];
   return declared || { status: os === "windows" ? "untested" : "supported" };
+}
+
+/** Support for the version actually installed: a result recorded for another version (`testedVersion`)
+ *  no longer holds, so it reads as `untested` until the smoke test is re-run for `installed`. */
+export function supportForVersion(support: PlatformSupport, installed: string | null | undefined): PlatformSupport {
+  if (support.status === "untested" || !support.testedVersion || !installed || installed === support.testedVersion) return support;
+  return { ...support, status: "untested",
+    note: `${support.status === "supported" ? "Supported" : "Unsupported"} as tested with ${support.testedVersion}; ${installed} is installed and has not been tested. Re-run the Windows adapter smoke test.` };
 }
 
 /** Combined support of several parts (a package's modules): the most restrictive status, notes joined. */
