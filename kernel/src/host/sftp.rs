@@ -81,7 +81,21 @@ impl Buf {
     fn u64(&mut self, v: u64) -> &mut Self { self.0.extend_from_slice(&v.to_be_bytes()); self }
     fn bytes(&mut self, b: &[u8]) -> &mut Self { self.u32(b.len() as u32); self.0.extend_from_slice(b); self }
     fn str(&mut self, s: &str) -> &mut Self { self.bytes(s.as_bytes()) }
+    fn path(&mut self, p: &str) -> &mut Self { self.str(&to_wire(p)) }
 }
+
+/// Drive paths (`C:/x`, `C:\x`, `C:`) as Windows OpenSSH's SFTP server names them: `/C:/x`.
+/// The kernel keeps the server's `/C:/x` form for remote paths (POSIX grant checks); this accepts the
+/// drive form wherever a caller supplies one. A POSIX server never sees such paths.
+pub fn to_wire(path: &str) -> std::borrow::Cow<'_, str> {
+    let b = path.as_bytes();
+    if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b.len() == 2 || b[2] == b'/' || b[2] == b'\\') {
+        let rest = if b.len() == 2 { "/".to_string() } else { path[2..].replace('\\', "/") };
+        return format!("/{}{rest}", &path[..2]).into();
+    }
+    path.into()
+}
+
 
 struct Rd<'a> {
     b: &'a [u8],
@@ -249,7 +263,7 @@ impl Sftp {
     }
 
     pub fn realpath(&self, path: &str) -> HResult<String> {
-        let (rt, body) = self.request(FXP_REALPATH, |b| { b.str(path); })?;
+        let (rt, body) = self.request(FXP_REALPATH, |b| { b.path(path); })?;
         Self::status_or(rt, &body, FXP_NAME, |rd| {
             let n = rd.u32()?;
             if n < 1 { return Err(HostError::new("EPROTO", "realpath: empty")); }
@@ -258,12 +272,12 @@ impl Sftp {
     }
 
     pub fn stat(&self, path: &str) -> HResult<Attrs> {
-        let (rt, body) = self.request(FXP_STAT, |b| { b.str(path); })?;
+        let (rt, body) = self.request(FXP_STAT, |b| { b.path(path); })?;
         Self::status_or(rt, &body, FXP_ATTRS, |rd| rd.attrs())
     }
 
     pub fn lstat(&self, path: &str) -> HResult<Attrs> {
-        let (rt, body) = self.request(FXP_LSTAT, |b| { b.str(path); })?;
+        let (rt, body) = self.request(FXP_LSTAT, |b| { b.path(path); })?;
         Self::status_or(rt, &body, FXP_ATTRS, |rd| rd.attrs())
     }
 
@@ -274,7 +288,7 @@ impl Sftp {
     }
 
     pub fn list(&self, path: &str) -> HResult<Vec<(String, Attrs)>> {
-        let (rt, body) = self.request(FXP_OPENDIR, |b| { b.str(path); })?;
+        let (rt, body) = self.request(FXP_OPENDIR, |b| { b.path(path); })?;
         let handle = Self::status_or(rt, &body, FXP_HANDLE, |rd| Ok(rd.bytes()?.to_vec()))?;
         let mut out = Vec::new();
         loop {
@@ -309,7 +323,7 @@ impl Sftp {
     }
 
     pub fn read(&self, path: &str, limit: usize) -> HResult<(Vec<u8>, bool)> {
-        let (rt, body) = self.request(FXP_OPEN, |b| { b.str(path).u32(0x1).u32(0); })?;
+        let (rt, body) = self.request(FXP_OPEN, |b| { b.path(path).u32(0x1).u32(0); })?;
         let handle = Self::status_or(rt, &body, FXP_HANDLE, |rd| Ok(rd.bytes()?.to_vec()))?;
         let mut out = Vec::new();
         let mut truncated = false;
@@ -342,27 +356,27 @@ impl Sftp {
     pub fn write_atomic_with_replace(&self, path: &str, data: &[u8], mode: u32, replace: bool) -> HResult<()> {
         let (parent, _) = path.rsplit_once('/').ok_or_else(|| HostError::invalid("missing parent directory"))?;
         let tmp = format!("{parent}/.hato-tmp-{}", crate::util::random_hex(8));
-        let (rt, body) = self.request(FXP_OPEN, |b| { b.str(&tmp).u32(0x2 | 0x8 | 0x10 | 0x20).u32(ATTR_PERMISSIONS).u32(mode); })?;
+        let (rt, body) = self.request(FXP_OPEN, |b| { b.path(&tmp).u32(0x2 | 0x8 | 0x10 | 0x20).u32(ATTR_PERMISSIONS).u32(mode); })?;
         let handle = Self::status_or(rt, &body, FXP_HANDLE, |rd| Ok(rd.bytes()?.to_vec()))?;
         if let Err(e) = self.write_chunks(&handle, data) {
             self.close(&handle);
-            let _ = self.request(FXP_REMOVE, |b| { b.str(&tmp); });
+            let _ = self.request(FXP_REMOVE, |b| { b.path(&tmp); });
             return Err(e);
         }
         self.close(&handle);
-        let _ = self.submit(FXP_SETSTAT, |b| { b.str(&tmp).u32(ATTR_PERMISSIONS).u32(mode); });
+        let _ = self.submit(FXP_SETSTAT, |b| { b.path(&tmp).u32(ATTR_PERMISSIONS).u32(mode); });
         let r = if replace && self.extensions.iter().any(|e| e == "posix-rename@openssh.com") {
-            self.request(FXP_EXTENDED, |b| { b.str("posix-rename@openssh.com").str(&tmp).str(path); })
+            self.request(FXP_EXTENDED, |b| { b.str("posix-rename@openssh.com").path(&tmp).path(path); })
                 .and_then(|(rt, body)| Self::expect_status(rt, &body))
         } else {
             if replace {
-                let _ = self.request(FXP_REMOVE, |b| { b.str(path); });
+                let _ = self.request(FXP_REMOVE, |b| { b.path(path); });
             }
-            self.request(FXP_RENAME, |b| { b.str(&tmp).str(path); })
+            self.request(FXP_RENAME, |b| { b.path(&tmp).path(path); })
                 .and_then(|(rt, body)| Self::expect_status(rt, &body))
         };
         if r.is_err() {
-            let _ = self.request(FXP_REMOVE, |b| { b.str(&tmp); });
+            let _ = self.request(FXP_REMOVE, |b| { b.path(&tmp); });
         }
         r
     }
@@ -393,7 +407,7 @@ impl Sftp {
 
     /// `stat` of several paths with all requests in flight at once.
     pub fn stat_many(&self, paths: &[String]) -> Vec<HResult<Attrs>> {
-        let sent: Vec<_> = paths.iter().map(|p| self.submit(FXP_STAT, |b| { b.str(p); })).collect();
+        let sent: Vec<_> = paths.iter().map(|p| self.submit(FXP_STAT, |b| { b.path(p); })).collect();
         sent.into_iter().map(|rx| {
             let (rt, body) = Self::response(rx?)?;
             Self::status_or(rt, &body, FXP_ATTRS, |rd| rd.attrs())
@@ -401,7 +415,7 @@ impl Sftp {
     }
 
     pub fn mkdir(&self, path: &str) -> HResult<()> {
-        let (rt, body) = self.request(FXP_MKDIR, |b| { b.str(path).u32(ATTR_PERMISSIONS).u32(0o700); })?;
+        let (rt, body) = self.request(FXP_MKDIR, |b| { b.path(path).u32(ATTR_PERMISSIONS).u32(0o700); })?;
         Self::expect_status(rt, &body)
     }
 }
@@ -446,6 +460,23 @@ mod tests {
         let dir = dir.canonicalize().unwrap();
         let p = Spawned::spawn(std::process::Command::new(server), "sftp-server").unwrap();
         Some((Arc::new(Sftp::start(p).unwrap()), dir))
+    }
+
+    #[test]
+    fn windows_drive_paths_map_to_sftp_names() {
+        assert_eq!(to_wire("C:/Users/me/a.txt"), "/C:/Users/me/a.txt");
+        assert_eq!(to_wire("d:\\src\\x"), "/d:/src/x");
+        assert_eq!(to_wire("C:"), "/C:/");
+        for posix in ["/home/me", "relative/c:x", "", ".", "/C:/already"] {
+            assert_eq!(to_wire(posix), posix);
+        }
+        // Grants on a Windows OpenSSH host keep the server's form; both spellings resolve inside it.
+        let root = "/C:/Users/me/project";
+        assert_eq!(crate::grants::join_relative(root, "src/a.rs").unwrap(), "/C:/Users/me/project/src/a.rs");
+        assert_eq!(crate::grants::join_relative(root, "C:/Users/me/project/src").unwrap(), "/C:/Users/me/project/src");
+        assert_eq!(crate::grants::join_relative(root, "C:\\Users\\me\\project\\b.txt").unwrap(), "/C:/Users/me/project/b.txt");
+        assert!(crate::grants::join_relative(root, "D:/elsewhere").is_err());
+        assert!(crate::grants::join_relative("/home/me", "C:/x").is_err());
     }
 
     #[test]

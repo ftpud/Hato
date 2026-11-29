@@ -373,6 +373,8 @@ pub fn join_relative(root: &str, rel: &str) -> HResult<String> {
     if rel.contains('\0') {
         return Err(HostError::invalid("NUL in path"));
     }
+    // Remote roots on Windows OpenSSH hosts are `/C:/x`; an absolute `C:/x` names the same place.
+    let rel = crate::host::sftp::to_wire(rel);
     let joined = if rel.starts_with('/') { rel.to_string() } else { format!("{}/{}", root.trim_end_matches('/'), rel) };
     let n = normalize_posix(&joined).ok_or_else(|| HostError::denied("path escapes root"))?;
     if !path_within(root, &n) {
