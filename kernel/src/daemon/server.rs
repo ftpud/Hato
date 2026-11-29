@@ -424,7 +424,16 @@ impl Daemon {
             self.kernel.grants.record_approval(&id, &approved);
         }
         if changed && self.kernel.router.active(&id).is_some() {
-            self.kernel.disable_plugin(None, &id, true)?;
+            // Swap live (snapshot and health check) so the plugin keeps its state and resources,
+            // as a desktop update does; restart it only when the live swap is refused.
+            self.kernel.register_discovered();
+            match self.kernel.swap_approved("daemon-client", &id, code) {
+                Ok(_) => return Ok(json!({"id": id, "sha256": hash, "reloaded": true, "swapped": true, "active": self.kernel.router.active(&id).is_some(), "error": self.kernel.router.last_error(&id)})),
+                Err(e) => {
+                    log::warn!("live swap of {id} failed, restarting it: {e}");
+                    self.kernel.disable_plugin(None, &id, true)?;
+                }
+            }
         }
         let r = self.kernel.enable_plugin(None, &id)?;
         Ok(json!({"id": id, "sha256": hash, "reloaded": changed, "active": r["active"], "error": r["error"]}))

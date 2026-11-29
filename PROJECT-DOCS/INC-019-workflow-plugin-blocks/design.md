@@ -102,64 +102,64 @@ installed and enabled there. A missing plugin is a validation issue, not a crash
 
 ## Phase 1: contract (sdk)
 
-- [ ] `WorkflowBlockContribution`, `WorkflowBlockSetting`, `WorkflowBlockCard` types in
+- [x] `WorkflowBlockContribution`, `WorkflowBlockSetting`, `WorkflowBlockCard` types in
       `sdk/workflows.ts`; document `contributes.workflowBlocks` in `sdk/plugins.ts`.
-- [ ] `WorkflowBlock.type` accepts `WorkflowBlockType | \`${string}.${string}\``; add
+- [x] `WorkflowBlock.type` accepts `WorkflowBlockType | \`${string}.${string}\``; add
       `config?: Record<string, Json>` for plugin settings.
-- [ ] `collectWorkflowBlocks(plugins)`: validate contributions (id pattern, namespace matches the
+- [x] `collectWorkflowBlocks(plugins)`: validate contributions (id pattern, namespace matches the
       plugin id, settings types, routes, size limits); malformed entries skipped, never thrown.
-- [ ] One merged catalog helper (`blockCatalog(contributions)`) used by `blockInfo` callers instead
+- [x] One merged catalog helper (`blockCatalog(contributions)`) used by `blockInfo` callers instead
       of the static `WORKFLOW_BLOCKS` array.
-- [ ] `validateWorkflow` with the merged catalog: unknown plugin type → "Plugin <id> is not installed
+- [x] `validateWorkflow` with the merged catalog: unknown plugin type → "Plugin <id> is not installed
       on this machine"; required settings; route labels against `routes`; `path` edges allowed from
       blocks with routes.
-- [ ] Bump `WORKFLOW_RUNNER_VERSION`.
+- [x] Bump `WORKFLOW_RUNNER_VERSION`.
 
 ## Phase 2: kernel grant
 
-- [ ] Callee-side call grant in `kernel/src/grants.rs`: manifest contribution → allow
+- [x] Callee-side call grant in `kernel/src/grants.rs`: manifest contribution → allow
       `workflow-runner` to call `workflowBlock.*` on the plugin. Method-prefix check on every call.
-- [ ] Plugin approval prompt text; tests next to the existing `call:` escalation tests.
-- [ ] Note in `docs/PLUGINS.md` and `sdk/types.ts` comments.
-- [ ] Requires an app rebuild and restart (and a new hatod for remote/Cloud hosts).
+- [x] Plugin approval prompt text; tests next to the existing `call:` escalation tests.
+- [x] Note in `docs/PLUGINS.md` and `sdk/types.ts` comments.
+- [x] Requires an app rebuild and restart (and a new hatod for remote/Cloud hosts).
 
 ## Phase 3: workflow-runner
 
-- [ ] `default:` branch in `engine.ts`: look up the contribution, render template settings, call
+- [x] `default:` branch in `engine.ts`: look up the contribution, render template settings, call
       `workflowBlock.run` with the block timeout; apply `route` like yes/no paths.
-- [ ] Cancellation: run cancel and block cancel call `workflowBlock.cancel`; a call that ignores
+- [x] Cancellation: run cancel and block cancel call `workflowBlock.cancel`; a call that ignores
       cancel is abandoned after a grace period.
-- [ ] `blockUpdate`, `blockAsk`, `blockLog`, `fire` methods; verify the caller owns the block
+- [x] `blockUpdate`, `blockAsk`, `blockLog`, `fire` methods; verify the caller owns the block
       type (`<callerId>.*`) and the run/block exist.
-- [ ] Store the card in `WorkflowBlockState.card` (bounded); emit run updates as today.
-- [ ] Capability role: collect `workflowBlock.capability` for connected agents next to the
+- [x] Store the card in `WorkflowBlockState.card` (bounded); emit run updates as today.
+- [x] Capability role: collect `workflowBlock.capability` for connected agents next to the
       built-in MCP/browser capability blocks; surface failures in `workflow_connections`.
-- [ ] Tool role: agents call plugin blocks through `workflow_use_block` like built-ins.
-- [ ] Trigger role: arm/disarm on workflow start/stop; `fire` delivers input to armed blocks.
-- [ ] Secrets: read from persistence at call time, never logged or put in block output.
-- [ ] Plugin disabled or reloaded mid-run: block fails with a clear message; hot reload of the
+- [x] Tool role: agents call plugin blocks through `workflow_use_block` like built-ins.
+- [x] Trigger role: arm/disarm on workflow start/stop; `fire` delivers input to armed blocks.
+- [x] Secrets: read from persistence at call time, never logged or put in block output.
+- [x] Plugin disabled or reloaded mid-run: block fails with a clear message; hot reload of the
       plugin does not lose the run.
 
 ## Phase 4: workflows-panel (desktop UI)
 
-- [ ] Palette groups from `group`; icon and colour from the contribution.
-- [ ] Settings form generated from `settings` (secret fields masked, saved to persistence).
-- [ ] Canvas card and run view render `WorkflowBlockCard` (status, fields, progress, log tail,
+- [x] Palette groups from `group`; icon and colour from the contribution.
+- [x] Settings form generated from `settings` (secret fields masked, saved to persistence).
+- [x] Canvas card and run view render `WorkflowBlockCard` (status, fields, progress, log tail,
       action buttons). Built-in blocks move to the same renderer where it fits.
-- [ ] Action buttons call `workflow-runner` → `workflowBlock.action`.
-- [ ] States: plugin missing, disabled, not on this machine, version mismatch.
+- [x] Action buttons call `workflow-runner` → `workflowBlock.action`.
+- [x] States: plugin missing, disabled, not on this machine, version mismatch.
 
 ## Phase 5: example plugin and tests
 
-- [ ] `Hato-plugins/modules/services/example-blocks`: a step block with routes, a block that asks
+- [x] `Hato-plugins/modules/services/example-blocks`: a step block with routes, a block that asks
       the user and updates its card, a trigger block, a capability block.
-- [ ] Unit tests: contribution validation, catalog merge, workflow validation with plugin types.
-- [ ] Runner tests: run, routes, cancel, ask/answer, card updates, plugin missing, timeout.
-- [ ] Hot reload: edit the example plugin while a run is open.
-- [ ] Docs: `docs/WORKFLOWS.md` section and a hato-plugins skill reference page on writing blocks.
+- [x] Unit tests: contribution validation, catalog merge, workflow validation with plugin types.
+- [x] Runner tests: run, routes, cancel, ask/answer, card updates, plugin missing, timeout.
+- [x] Hot reload: edit the example plugin while a run is open (`tests/integration/workflow-plugin-blocks.js`).
+- [x] Docs: `docs/WORKFLOWS.md` section and a hato-plugins skill reference page on writing blocks.
 
 ## Open questions
 
 - Should blocks be able to declare multiple named inputs, or keep one input string/JSON?
-- Versioning: store the plugin version on the block and warn when the installed one differs?
+- ~~Versioning~~: resolved. Blocks store `pluginVersion`, and a mismatch is a validation warning.
 - Marketplace: a "workflow blocks" plugin category?

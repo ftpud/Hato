@@ -11,7 +11,7 @@ use crate::util::{HResult, HostError};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
 pub const FIRST_PARTY_GRANTS: &str = include_str!("../../grants/first-party.json");
@@ -22,6 +22,9 @@ pub struct InstallGrant {
     pub capabilities: Vec<String>,
     #[serde(default)]
     pub calls: Vec<String>,
+    /// Callee-side grants preinstalled for first-party modules (see `Manifest::callable_by`).
+    #[serde(rename = "callableBy", default)]
+    pub callable_by: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -67,6 +70,11 @@ pub struct Manifest {
     /// that holds the workspace, e.g. a remote hatod) or "either".
     #[serde(rename = "runsOn", default, skip_serializing_if = "String::is_empty")]
     pub runs_on: String,
+    /// Callee-side opt-in: modules that may call this plugin without listing it in their own `calls`,
+    /// each limited to methods starting with one of the given prefixes (e.g.
+    /// `{"workflow-runner": ["workflowBlock."]}`). Needs approval as `callable:<caller>`.
+    #[serde(rename = "callableBy", default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub callable_by: BTreeMap<String, Vec<String>>,
     /// Free-form, module-interpreted contributions (panels, bar items, settings...). The kernel only
     /// forwards this data; it never interprets it.
     #[serde(default, skip_serializing_if = "Value::is_null")]
@@ -130,6 +138,17 @@ impl Manifest {
                 return Err(HostError::invalid(format!("invalid call target {c:?}")));
             }
         }
+        if self.callable_by.len() > 16 {
+            return Err(HostError::invalid("callableBy is limited to 16 callers"));
+        }
+        for (caller, prefixes) in &self.callable_by {
+            if !valid_module_id(caller) || caller == &self.id {
+                return Err(HostError::invalid(format!("invalid callableBy caller {caller:?}")));
+            }
+            if prefixes.is_empty() || prefixes.len() > 16 || prefixes.iter().any(|p| !valid_method_prefix(p)) {
+                return Err(HostError::invalid(format!("callableBy.{caller} needs 1–16 method prefixes ending in '.'")));
+            }
+        }
         if self.module_api_version != 1 {
             return Err(HostError::invalid(format!("unsupported moduleApiVersion {}", self.module_api_version)));
         }
@@ -152,10 +171,27 @@ pub fn valid_module_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 48 && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
+/// A callee-side grant names a method namespace (`workflowBlock.`), never a whole module.
+fn valid_method_prefix(p: &str) -> bool {
+    p.len() >= 2 && p.len() <= 64 && p.ends_with('.') && p.as_bytes()[0].is_ascii_alphabetic()
+        && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_')
+}
+
+/// Approval text for a pending permission key, as shown in the plugin approval prompt.
+pub fn describe_permission(key: &str) -> String {
+    match key.strip_prefix("callable:") {
+        Some("workflow-runner") => "callable:workflow-runner (Lets workflows run its blocks)".into(),
+        Some(caller) => format!("callable:{caller} (Lets '{caller}' call its exposed methods)"),
+        None => key.to_string(),
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct EffectiveCaps {
     pub caps: BTreeSet<String>,
     pub calls: BTreeSet<String>,
+    /// Approved callee-side grants: caller module → allowed method prefixes.
+    pub callable_by: BTreeMap<String, Vec<String>>,
     /// The kernel's operator limits and this module's id. Checked on every use, so a policy
     /// change applies to running modules too.
     pub policy: Option<(std::sync::Arc<crate::host_policy::PolicyState>, String)>,
@@ -176,6 +212,10 @@ impl EffectiveCaps {
         Ok(())
     }
     pub fn may_call(&self, target: &str) -> bool { self.calls.contains("*") || self.calls.contains(target) }
+    /// Callee-side check: may `caller` invoke `method` on the module holding these caps?
+    pub fn callable_by(&self, caller: &str, method: &str) -> bool {
+        self.callable_by.get(caller).is_some_and(|ps| ps.iter().any(|p| method.len() > p.len() && method.starts_with(p.as_str())))
+    }
 }
 
 pub struct GrantRegistry {
@@ -216,6 +256,13 @@ impl GrantRegistry {
                 out.push(key);
             }
         }
+        for (caller, prefixes) in &m.callable_by {
+            let key = format!("callable:{caller}");
+            let preinstalled = install.and_then(|g| g.callable_by.get(caller)).is_some_and(|ps| prefixes.iter().all(|p| ps.contains(p)));
+            if !preinstalled && !extra.contains(&key) {
+                out.push(key);
+            }
+        }
         out
     }
 
@@ -251,7 +298,18 @@ impl GrantRegistry {
         if let Some(extra) = approved.get(&m.id) {
             calls.extend(m.calls.iter().filter(|c| extra.contains(&format!("call:{c}"))).cloned());
         }
-        EffectiveCaps { caps, calls, policy: None }
+        let extra = approved.get(&m.id);
+        let preinstalled = self.install.get(&m.id).map(|g| &g.callable_by);
+        let callable_by = m.callable_by.iter().filter_map(|(caller, prefixes)| {
+            let allowed: Vec<String> = if extra.is_some_and(|e| e.contains(&format!("callable:{caller}"))) {
+                prefixes.clone()
+            } else {
+                let pre = preinstalled.and_then(|c| c.get(caller));
+                prefixes.iter().filter(|p| pre.is_some_and(|ps| ps.contains(*p))).cloned().collect()
+            };
+            (!allowed.is_empty()).then(|| (caller.clone(), allowed))
+        }).collect();
+        EffectiveCaps { caps, calls, callable_by, policy: None }
     }
 
     pub fn known_modules(&self) -> Vec<String> {
@@ -459,6 +517,40 @@ mod tests {
         assert!(!r.effective(&m).has("fs.scope"));
         r.forget("my-plugin");
         assert!(!r.effective(&m).may_call("workspace"));
+    }
+    #[test]
+    fn callee_side_grant_needs_approval_and_checks_prefix() {
+        let r = reg();
+        let mut m = manifest(&[]);
+        m.id = "jira".into();
+        m.callable_by.insert("workflow-runner".into(), vec!["workflowBlock.".into()]);
+        assert!(m.validate().is_ok());
+        assert_eq!(r.escalation(&m), vec!["callable:workflow-runner".to_string()]);
+        assert!(!r.effective(&m).callable_by("workflow-runner", "workflowBlock.run"));
+        r.record_approval("jira", &["callable:workflow-runner".to_string()]);
+        assert!(r.escalation(&m).is_empty());
+        let eff = r.effective(&m);
+        assert!(eff.callable_by("workflow-runner", "workflowBlock.run"));
+        assert!(eff.callable_by("workflow-runner", "workflowBlock.cancel"));
+        assert!(!eff.callable_by("workflow-runner", "workflowBlock."));
+        assert!(!eff.callable_by("workflow-runner", "secrets.dump"));
+        assert!(!eff.callable_by("workflow-runnerx", "workflowBlock.run"));
+        assert!(!eff.callable_by("agent-runner", "workflowBlock.run"));
+        // The callee grant never widens the plugin's own calls.
+        assert!(!eff.may_call("workflow-runner"));
+        assert_eq!(describe_permission("callable:workflow-runner"), "callable:workflow-runner (Lets workflows run its blocks)");
+        r.forget("jira");
+        assert!(!r.effective(&m).callable_by("workflow-runner", "workflowBlock.run"));
+    }
+    #[test]
+    fn callee_side_grant_validation() {
+        let mut m = manifest(&[]);
+        for (caller, prefixes) in [("workflow-runner", vec![""]), ("workflow-runner", vec!["*"]), ("workflow-runner", vec!["run"]),
+            ("Bad", vec!["a."]), ("projects", vec!["a."]), ("workflow-runner", vec![])] {
+            m.callable_by.clear();
+            m.callable_by.insert(caller.into(), prefixes.into_iter().map(String::from).collect());
+            assert!(m.validate().is_err(), "{caller} must be refused");
+        }
     }
     #[test]
     fn manifest_validation() {

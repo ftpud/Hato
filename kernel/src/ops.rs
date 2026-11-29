@@ -217,7 +217,11 @@ pub fn host_async(k: &Arc<Kernel>, gen: &Arc<Generation>, op: String, args: Valu
         let r = (|| -> HResult<()> {
             let target = arg_str(&args, "target")?.to_string();
             let method = arg_str(&args, "method")?.to_string();
-            if !gen.caps.may_call(&target) {
+            // Caller-side `calls`, or a callee-side grant (`callableBy`) for this method's prefix,
+            // checked against the target's active generation on every call.
+            if !gen.caps.may_call(&target)
+                && !k.router.active(&target).is_some_and(|t| t.caps.callable_by(&gen.module_id, &method))
+            {
                 return Err(HostError::denied(format!("module '{}' is not allowed to call '{target}'", gen.module_id)));
             }
             let timeout = args.get("timeoutMs").and_then(|t| t.as_u64()).unwrap_or(30000).clamp(100, 30 * 60 * 1000);
@@ -1727,7 +1731,8 @@ fn push_payload(k: &Kernel, id: &str) -> HResult<Value> {
     }
     let active = k.artifacts.lock().get(id).and_then(|r| r.active).ok_or_else(|| HostError::not_found(format!("'{id}' has no built artifact")))?;
     let (code, _, _) = k.artifacts.lock().load(id, active)?;
-    let approved: Vec<String> = m.capabilities.iter().cloned().chain(m.calls.iter().map(|c| format!("call:{c}"))).collect();
+    let approved: Vec<String> = m.capabilities.iter().cloned().chain(m.calls.iter().map(|c| format!("call:{c}")))
+        .chain(m.callable_by.keys().map(|c| format!("callable:{c}"))).collect();
     Ok(json!({"manifest": m, "code": code, "approved": approved}))
 }
 

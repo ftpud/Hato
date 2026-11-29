@@ -45,6 +45,41 @@ AI and Chatbox sessions appear in **Background agents** and open in the AI chat 
 on a block in a run). Provider permission requests pause the block; **Review permission** uses
 the trusted approval UI, or enable Autopilot on the block.
 
+## Plugin blocks
+
+Plugins add their own block types with `contributes.workflowBlocks` (INC-019). Each type is
+`<pluginId>.<name>` and has a role:
+
+- **step**: runs through the plugin's `workflowBlock.run` and returns output. A returned `route`
+  selects a named path, like Yes/No paths. Connections drawn from a block with routes start as
+  paths named after its next unused route.
+- **trigger**: armed when the run starts (`workflowBlock.arm`) and disarmed when it ends
+  (`workflowBlock.disarm`). Each event the plugin sends with the runner's `fire` method passes to
+  its connections. The trigger stays armed until the run ends or an agent disarms it.
+- **capability**: connected agents get the plugin's MCP server and/or instructions from
+  `workflowBlock.capability`. Failures appear in `workflow_connections`.
+
+The designer lists these types in the Add block menu under each contribution's `group`, with its
+color and icon. It builds the settings form from the declared fields. **Secret** fields are
+masked and stored by the run machine's `workflow-runner`, keyed by workflow and block. They never
+enter the definition, exports, Library entries, logs, block output or agent prompts. Plugins can
+set a block's live **card**: status, title, up to 8 fields, progress, a 20-line log tail and
+action buttons. The card is data only, so a plugin cannot draw approval UI. Plugins can also ask
+the user a text, yes/no or choice question, which uses the same pause and answer path as User
+Prompts. Cancelling a run calls `workflowBlock.cancel`; a call that ignores it is abandoned after
+5 seconds. Step blocks have a timeout (default 1800 s, at most 30 min per call).
+
+A block whose plugin is missing or disabled on the run machine fails validation. The designer
+shows why on the block. A different plugin version than the one the block was configured with
+is a warning. If a plugin is disabled or reloads during a run, only that block fails; the run
+continues. A contribution's `cloud` setting (`none`, `status` or `interact`) controls what Hato
+Cloud may see or do. The desktop gateway applies it to `cloud` callers.
+
+The plugin must opt in to being called with `"callableBy": {"workflow-runner": ["workflowBlock."]}`
+(approved as "Lets workflows run its blocks"). To use the runner API it lists `workflow-runner` in
+`calls`. See `Hato-plugins/modules/services/example-blocks` and the hato-plugins skill page
+[workflow blocks](../.agents/skills/hato-plugins/references/workflow-blocks.md).
+
 ## Self-configuration
 
 - **Ask the configurator** (designer, no selection) starts a background agent with the

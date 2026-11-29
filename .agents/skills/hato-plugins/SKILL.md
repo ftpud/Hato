@@ -21,6 +21,7 @@ hato-plugins/
     ├── ui-composition.md            Contributions → layout → UiNode → native renderer
     ├── service-flows.md             Workspace, persistence, Files/Git, terminal and AI wiring
     ├── visual-review.md             Offscreen panel snapshots, window screenshot helper, UI design checks
+    ├── workflow-blocks.md           Plugin-defined workflow blocks: manifest, methods, runner API
     └── native-and-remote.md         Host broker, streams, watchers, SSH and daemon boundaries
 ```
 
@@ -36,6 +37,7 @@ Read only the branches needed for the current task:
 - Seeing what a panel, popup or element looks like (offscreen `--snapshot` or live window): [visual review](references/visual-review.md).
 - Source editor, syntax highlighting, color schemes or LSP editor features: the sibling
   [hato-editor skill](../hato-editor/SKILL.md).
+- A plugin that adds workflow block types: [workflow blocks](references/workflow-blocks.md).
 - Application data, refresh events, workspace routing or agent behavior:
   [service flows](references/service-flows.md).
 - A missing native primitive, resource stream, remote install, or disconnect behavior:

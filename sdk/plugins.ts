@@ -26,6 +26,14 @@ export interface OverlayContribution { module: string }
  *  `bar` is where it appears the first time it is seen; users can move or hide it afterwards. */
 export interface BarItemContribution { id: string; title: string; module: string; bar: "top" | "bottom"; width?: number; order: number }
 
+/* Workflow blocks: `contributes.workflowBlocks[]` adds block types to visual workflows. Entries are
+ * `WorkflowBlockContribution`s (see sdk/workflows.ts) whose `type` is `<pluginId>.<name>`; they are
+ * validated by `collectWorkflowBlocks`, merged with the built-ins by `blockCatalog` and executed by
+ * `workflow-runner` through the plugin's `workflowBlock.run|action|cancel|arm|disarm|capability`
+ * methods. The plugin opts in to those calls with a callee-side grant in its manifest:
+ *   "callableBy": { "workflow-runner": ["workflowBlock."] }
+ * which the plugin approval prompt shows as "Lets workflows run its blocks". */
+
 export interface Contributions {
   plugins: PluginInfo[];
   panels: Record<string, PanelContribution & { module: string; plugin: string }>;

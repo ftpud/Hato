@@ -3,16 +3,19 @@
 // gateway (workflows) and the designer (workflows-panel). Definitions use the same JSON shape
 // as VibeEditor/HatoPad workflows, so existing definitions import unchanged where the block
 // types are supported here.
-import type { ChatMessage } from "./types";
+import type { ChatMessage, PluginInfo } from "./types";
 import type { AgentMcp, AgentProfile } from "./persistent-agents";
 
 /** Bumped whenever the daemon runtime changes behavior; the gateway pushes a newer runtime when idle. */
-export const WORKFLOW_RUNNER_VERSION = "13";
+export const WORKFLOW_RUNNER_VERSION = "14";
 
 export type WorkflowBlockType =
   | "start_button" | "start_input" | "ai" | "chatbox" | "skill" | "mcp" | "task_controls" | "terminal_control"
   | "meeting" | "text" | "timer" | "user_prompt" | "yes_no_prompt" | "markdown" | "script" | "run_app" | "browser"
   | "http_trigger" | "socket_trigger" | "file_trigger" | "text_input";
+
+/** A block type contributed by a plugin: always `<pluginId>.<name>`. */
+export type PluginBlockType = `${string}.${string}`;
 
 export type WorkflowAppAction = "start" | "status" | "kill" | "tail";
 export type WorkflowTriggerAction = "status" | "configure" | "arm" | "disarm" | "wait" | "fetch";
@@ -51,7 +54,7 @@ export interface WorkflowDataSchema {
 
 export interface WorkflowBlock {
   id: string;
-  type: WorkflowBlockType;
+  type: WorkflowBlockType | PluginBlockType;
   label: string;
   description?: string;
   /** Prompt template, text content, question or instructions depending on the type. */
@@ -74,6 +77,195 @@ export interface WorkflowBlock {
   /** text_input: keep the run open waiting for text (default true); otherwise sending reopens a finished run. */ keepOpen?: boolean;
   /** Fan-in policy for converging follow/path connections. */ join?: "all" | "any";
   inputSchema?: WorkflowDataSchema; outputSchema?: WorkflowDataSchema;
+  /** Plugin blocks: values of the contribution's settings (never `secret` settings; the runtime
+   *  stores those per workflow and block). */
+  config?: Record<string, WorkflowSettingValue>;
+  /** Plugin blocks: plugin version the block was configured with (a mismatch is a warning). */
+  pluginVersion?: string;
+}
+
+// ---------------------------------------------------------------- plugin blocks (INC-019)
+
+export type WorkflowSettingValue = string | number | boolean;
+export type WorkflowBlockRole = "step" | "trigger" | "capability";
+export type WorkflowBlockSettingType = "text" | "textarea" | "number" | "boolean" | "select" | "secret" | "template";
+export const WORKFLOW_SETTING_TYPES: WorkflowBlockSettingType[] = ["text", "textarea", "number", "boolean", "select", "secret", "template"];
+
+export interface WorkflowBlockSetting {
+  key: string; label: string; type: WorkflowBlockSettingType;
+  description?: string; placeholder?: string;
+  /** select: the allowed values. */ options?: string[];
+  default?: WorkflowSettingValue;
+  required?: boolean;
+  /** text/textarea: render `{{input}}` and `{{blocks.ID.output}}` before the call (type `template` always does). */
+  template?: boolean;
+}
+
+/** `manifest.json` → `contributes.workflowBlocks[]`, validated by `collectWorkflowBlocks`. */
+export interface WorkflowBlockContribution {
+  /** `<pluginId>.<name>`. */ type: PluginBlockType;
+  /** Contributing plugin id and version. */ plugin: string; pluginVersion?: string;
+  label: string; summary: string;
+  /** Palette group (defaults to the plugin name). */ group: string;
+  color?: string; iconSvg?: string;
+  /** step: runs and returns output; trigger: armed for the run, fires events; capability: adds tools to connected agents. */
+  role: WorkflowBlockRole;
+  /** Agents may call it with workflow_use_block (step and trigger roles). */ tool: boolean;
+  settings: WorkflowBlockSetting[];
+  /** Named output paths; empty means plain follow connections. */ routes: string[];
+  inputSchema?: WorkflowDataSchema; outputSchema?: WorkflowDataSchema;
+  /** What Hato Cloud sees: nothing, the status card, or the card and its actions. Enforced on the host. */
+  cloud: "none" | "status" | "interact";
+  /** Default run timeout in seconds (a block may override it with timeoutSeconds). */ timeoutSeconds?: number;
+}
+
+export interface WorkflowBlockCardAction { id: string; label: string; kind: "button" | "text" | "confirm"; danger?: boolean }
+/** Live status of a block, shared by the desktop and Hato Cloud. Data only: never UI trees. */
+export interface WorkflowBlockCard {
+  status?: string; title?: string;
+  fields?: { label: string; value: string }[];
+  log?: string[];
+  progress?: number;
+  actions?: WorkflowBlockCardAction[];
+}
+
+export const PLUGIN_BLOCK_TYPE = /^([a-z0-9-]{1,48})\.([A-Za-z0-9_-]{1,48})$/;
+/** Plugin id of a contributed block type, or undefined for built-in types. */
+export const pluginOfType = (type: string) => PLUGIN_BLOCK_TYPE.exec(type)?.[1];
+
+const SETTING_KEY = /^[A-Za-z][A-Za-z0-9_]{0,47}$/;
+const ROUTE = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,39}$/;
+const isObj = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
+const str = (v: unknown, n: number) => typeof v === "string" ? v.trim().slice(0, n) : "";
+const settingValue = (v: unknown): WorkflowSettingValue | undefined =>
+  typeof v === "string" ? v.slice(0, 64_000) : typeof v === "number" && Number.isFinite(v) ? v : typeof v === "boolean" ? v : undefined;
+const schema = (v: unknown): WorkflowDataSchema | undefined =>
+  isObj(v) && ["string", "number", "boolean", "object", "array"].includes(v.type) && JSON.stringify(v).length <= 16_000 ? v as WorkflowDataSchema : undefined;
+
+function normalizeSetting(raw: unknown): WorkflowBlockSetting | undefined {
+  if (!isObj(raw) || !SETTING_KEY.test(raw.key) || !WORKFLOW_SETTING_TYPES.includes(raw.type)) return undefined;
+  const s: WorkflowBlockSetting = { key: raw.key, label: str(raw.label, 80) || raw.key, type: raw.type };
+  if (str(raw.description, 400)) s.description = str(raw.description, 400);
+  if (str(raw.placeholder, 200)) s.placeholder = str(raw.placeholder, 200);
+  if (s.type === "select") {
+    const options = Array.isArray(raw.options) ? [...new Set(raw.options.filter((o: unknown) => typeof o === "string" && o.trim()).map((o: string) => o.trim().slice(0, 80)))].slice(0, 50) as string[] : [];
+    if (!options.length) return undefined;
+    s.options = options;
+  }
+  const d = settingValue(raw.default);
+  if (d !== undefined && s.type !== "secret" && (s.type !== "select" || s.options!.includes(String(d)))) s.default = d;
+  if (raw.required === true) s.required = true;
+  if (raw.template === true && (s.type === "text" || s.type === "textarea")) s.template = true;
+  return s;
+}
+
+/** Validate `contributes.workflowBlocks` of enabled plugins. Malformed entries are skipped, never thrown. */
+export function collectWorkflowBlocks(plugins: Pick<PluginInfo, "id" | "name" | "enabled" | "contributes" | "metadata">[]): WorkflowBlockContribution[] {
+  const out: WorkflowBlockContribution[] = [], seen = new Set<string>();
+  for (const p of Array.isArray(plugins) ? plugins : []) {
+    if (!p?.enabled || !isObj(p.contributes) || !Array.isArray(p.contributes.workflowBlocks)) continue;
+    const version = typeof p.metadata?.version === "string" ? p.metadata.version : undefined;
+    for (const raw of p.contributes.workflowBlocks.slice(0, 50)) {
+      if (!isObj(raw) || typeof raw.type !== "string") continue;
+      const m = PLUGIN_BLOCK_TYPE.exec(raw.type);
+      if (!m || m[1] !== p.id || seen.has(raw.type)) continue;
+      const role: WorkflowBlockRole = raw.role === "trigger" || raw.role === "capability" ? raw.role : "step";
+      const settings: WorkflowBlockSetting[] = [];
+      for (const s of Array.isArray(raw.settings) ? raw.settings.slice(0, 30) : []) {
+        const n = normalizeSetting(s);
+        if (n && !settings.some(x => x.key === n.key)) settings.push(n);
+      }
+      const routes = role === "capability" || !Array.isArray(raw.routes) ? []
+        : [...new Set(raw.routes.filter((r: unknown) => typeof r === "string" && ROUTE.test(r)) as string[])].slice(0, 12);
+      const iconSvg = typeof raw.iconSvg === "string" && raw.iconSvg.length <= 8000 && /^\s*<svg[\s>]/i.test(raw.iconSvg) ? raw.iconSvg : undefined;
+      const color = typeof raw.color === "string" && /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : undefined;
+      const timeout = typeof raw.timeoutSeconds === "number" && raw.timeoutSeconds >= 1 ? Math.min(Math.round(raw.timeoutSeconds), 86_400) : undefined;
+      const c: WorkflowBlockContribution = {
+        type: raw.type as PluginBlockType, plugin: p.id, ...(version ? { pluginVersion: version } : {}),
+        label: str(raw.label, 60) || m[2], summary: str(raw.summary, 400), group: str(raw.group, 40) || p.name || p.id,
+        ...(color ? { color } : {}), ...(iconSvg ? { iconSvg } : {}),
+        role, tool: role !== "capability" && raw.tool !== false, settings, routes,
+        ...(schema(raw.inputSchema) ? { inputSchema: schema(raw.inputSchema) } : {}), ...(schema(raw.outputSchema) ? { outputSchema: schema(raw.outputSchema) } : {}),
+        cloud: raw.cloud === "none" || raw.cloud === "interact" ? raw.cloud : "status",
+        ...(timeout ? { timeoutSeconds: timeout } : {}),
+      };
+      seen.add(c.type); out.push(c);
+    }
+  }
+  return out;
+}
+
+const CARD_LIMITS = { fields: 8, log: 20, actions: 6 };
+/** Bound a card supplied by a plugin: at most 8 fields and a 20-line log tail, values trimmed. */
+export function normalizeBlockCard(raw: unknown): WorkflowBlockCard | undefined {
+  if (!isObj(raw)) return undefined;
+  const c: WorkflowBlockCard = {};
+  if (str(raw.status, 120)) c.status = str(raw.status, 120);
+  if (str(raw.title, 200)) c.title = str(raw.title, 200);
+  if (Array.isArray(raw.fields)) {
+    const fields = raw.fields.filter(isObj).slice(0, CARD_LIMITS.fields).map(f => ({ label: str(f.label, 60), value: String(f.value ?? "").slice(0, 500) })).filter(f => f.label);
+    if (fields.length) c.fields = fields;
+  }
+  if (Array.isArray(raw.log)) {
+    const log = raw.log.filter((l: unknown) => typeof l === "string").slice(-CARD_LIMITS.log).map((l: string) => l.slice(0, 500));
+    if (log.length) c.log = log;
+  }
+  if (typeof raw.progress === "number" && Number.isFinite(raw.progress)) c.progress = Math.min(Math.max(raw.progress, 0), 1);
+  if (Array.isArray(raw.actions)) {
+    const actions = raw.actions.filter(isObj).filter(a => typeof a.id === "string" && SETTING_KEY.test(a.id) && str(a.label, 40)).slice(0, CARD_LIMITS.actions)
+      .map(a => ({ id: a.id as string, label: str(a.label, 40), kind: (a.kind === "text" || a.kind === "confirm" ? a.kind : "button") as WorkflowBlockCardAction["kind"], ...(a.danger === true ? { danger: true } : {}) }));
+    if (actions.length) c.actions = actions;
+  }
+  return Object.keys(c).length ? c : undefined;
+}
+
+/** Append a line to a card's bounded log tail. */
+export function appendCardLog(card: WorkflowBlockCard | undefined, line: string): WorkflowBlockCard {
+  return { ...(card || {}), log: [...(card?.log || []), line.slice(0, 500)].slice(-CARD_LIMITS.log) };
+}
+
+// Contributions known to this bundle: each consumer registers what its run machine reports.
+let registered: WorkflowBlockContribution[] = [];
+export function setWorkflowBlockContributions(list: WorkflowBlockContribution[]) { registered = Array.isArray(list) ? list : []; }
+export const workflowBlockContributions = () => registered;
+export const pluginBlock = (type: string, contributions: WorkflowBlockContribution[] = registered) => contributions.find(c => c.type === type);
+
+/** Setting values for a call: defaults filled in, template text rendered. Secrets are not included. */
+export function renderBlockConfig(c: WorkflowBlockContribution, config: Record<string, WorkflowSettingValue> | undefined, input: string, outputs: Map<string, string> | Record<string, string>) {
+  const out: Record<string, WorkflowSettingValue> = {};
+  for (const s of c.settings) {
+    if (s.type === "secret") continue;
+    let v = config?.[s.key] ?? s.default;
+    if (v === undefined) continue;
+    if (typeof v === "string" && (s.type === "template" || s.template)) v = renderPrompt(v, input, outputs);
+    if (s.type === "number" && typeof v !== "number") v = Number(v);
+    if (s.type === "boolean" && typeof v !== "boolean") v = v === "true";
+    out[s.key] = v;
+  }
+  return out;
+}
+
+/** Drop values of secret settings from block configs: they never belong in a definition. */
+export function stripSecretConfig(def: WorkflowDefinition, contributions: WorkflowBlockContribution[] = registered) {
+  for (const b of def.blocks) {
+    const c = b.config && pluginBlock(b.type, contributions);
+    if (!c) continue;
+    for (const s of c.settings) if (s.type === "secret") delete b.config![s.key];
+    if (!Object.keys(b.config!).length) delete b.config;
+  }
+  return def;
+}
+
+/** A run as Hato Cloud may see it: plugin blocks with `cloud: "none"` lose their card, output and
+ *  log; `status` blocks keep the card without actions. Enforced by the host before syncing. */
+export function cloudRunView<T extends { definition: WorkflowDefinition; blocks: WorkflowBlockState[] }>(run: T, contributions: WorkflowBlockContribution[] = registered): T {
+  const policy = new Map(run.definition.blocks.map(b => [b.id, pluginBlock(b.type, contributions)?.cloud ?? (pluginOfType(b.type) ? "none" : "interact")]));
+  return { ...run, blocks: run.blocks.map(s => {
+    const p = policy.get(s.blockId);
+    if (p === "none") return { ...s, card: undefined, output: undefined, input: undefined, prompt: undefined, log: [] };
+    if (p === "status" && s.card?.actions) return { ...s, card: { ...s.card, actions: undefined } };
+    return s;
+  }) };
 }
 
 export type WorkflowEdgeType = "follow" | "use" | "path" | "queue";
@@ -133,6 +325,9 @@ export interface WorkflowBlockState {
   agentHistoryBefore?: number | null;
   agentActivity?: { status: string; text: string; permissionId?: string };
   meeting?: { seq: number; messages: WorkflowMeetingMessage[]; cursors: Record<string, number> };
+  /** Live status card (plugin blocks set it with blockUpdate). */ card?: WorkflowBlockCard;
+  /** Kind of the pending question: free text (default), yes/no or a choice of options. */
+  ask?: { kind: "text" | "yesno" | "choice"; options?: string[] };
   log: WorkflowLog[];
 }
 
@@ -157,8 +352,13 @@ export interface WorkflowRun {
   definition: WorkflowDefinition; blocks: WorkflowBlockState[]; transfers?: WorkflowTransfer[];
 }
 
-/** Presentation-neutral catalog: labels, behavior summary and which fields a block uses. */
-export const WORKFLOW_BLOCKS: { type: WorkflowBlockType; label: string; summary: string; fields: string[]; tool: boolean }[] = [
+/** Catalog entry: labels, behavior summary and which fields a block uses. Plugin entries carry their contribution. */
+export interface WorkflowBlockInfo {
+  type: WorkflowBlockType | PluginBlockType; label: string; summary: string; fields: string[]; tool: boolean;
+  plugin?: WorkflowBlockContribution;
+}
+/** Presentation-neutral catalog of built-in blocks. Use `blockCatalog` for the merged catalog. */
+export const WORKFLOW_BLOCKS: (WorkflowBlockInfo & { type: WorkflowBlockType })[] = [
   { type: "start_button", label: "Start button", summary: "Starts the run with its prompt as the input.", fields: ["prompt"], tool: false },
   { type: "start_input", label: "Start with text", summary: "Starts the run with text typed when it is run.", fields: [], tool: false },
   { type: "http_trigger", label: "HTTP Trigger", summary: "Listens on a loopback HTTP endpoint; armed on workflow start and passes matching requests to followers.", fields: ["trigger", "prompt"], tool: true },
@@ -189,19 +389,27 @@ export const INTERNAL_MCP_SERVERS: AgentMcp[] = [
   { id: "internal-local-mcp", name: "Hato · desktop tools (desktop must be open)", command: "", args: [], env: [] },
 ];
 export const isInternalMcp = (id?: string) => INTERNAL_MCP_SERVERS.some(m => m.id === id);
-export const blockInfo = (type: string) => WORKFLOW_BLOCKS.find(b => b.type === type);
+/** Built-in blocks followed by plugin contributions (the palette, block info and validation use this). */
+export function blockCatalog(contributions: WorkflowBlockContribution[] = registered): WorkflowBlockInfo[] {
+  return [...WORKFLOW_BLOCKS, ...contributions.map(c => ({ type: c.type, label: c.label, summary: c.summary, fields: ["config"], tool: c.tool, plugin: c }))];
+}
+export const blockInfo = (type: string, contributions: WorkflowBlockContribution[] = registered): WorkflowBlockInfo | undefined =>
+  WORKFLOW_BLOCKS.find(b => b.type === type) || blockCatalog(contributions).find(b => b.type === type);
 const AGENT_TYPES = new Set(["ai", "chatbox"]);
 export const isAgentBlock = (b: { type: string }) => AGENT_TYPES.has(b.type);
 /** Blocks that only add capabilities to connected agents and never execute themselves. */
-export const isCapabilityBlock = (b: { type: string }) => b.type === "terminal_control" || b.type === "task_controls" || b.type === "mcp" || b.type === "browser";
+export const isCapabilityBlock = (b: { type: string }) => b.type === "terminal_control" || b.type === "task_controls" || b.type === "mcp" || b.type === "browser"
+  || pluginBlock(b.type)?.role === "capability";
 /** MCP server a capability block attaches to its connected agents (browser blocks use the desktop tools). */
 export const capabilityMcpServer = (b: { type: string; mcp?: { serverId: string } }): string | undefined =>
   b.type === "mcp" ? b.mcp?.serverId : b.type === "browser" ? "internal-local-mcp" : undefined;
 export const isStartBlock = (b: { type: string }) => b.type === "start_button" || b.type === "start_input";
 const TRIGGER_TYPES = new Set(["http_trigger", "socket_trigger", "file_trigger"]);
-export const isTriggerBlock = (b: { type: string }) => TRIGGER_TYPES.has(b.type);
+/** Built-in listener triggers (HTTP, socket, file/pipe) with a `trigger` configuration. */
+export const isBuiltinTrigger = (b: { type: string }) => TRIGGER_TYPES.has(b.type);
+export const isTriggerBlock = (b: { type: string }) => TRIGGER_TYPES.has(b.type) || pluginBlock(b.type)?.role === "trigger";
 /** Blocks that wait for outside events during a run instead of running as roots. */
-export const isEventSource = (b: { type: string }) => TRIGGER_TYPES.has(b.type) || b.type === "text_input";
+export const isEventSource = (b: { type: string }) => isTriggerBlock(b) || b.type === "text_input";
 export const edgeType = (e: WorkflowEdge): WorkflowEdgeType => e.type || "follow";
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
@@ -267,7 +475,7 @@ export function normalizeDefinition(raw: any, fallback?: Partial<WorkflowDefinit
     if (typeof b?.autopilot === "boolean") block.autopilot = b.autopilot;
     if (b?.mcp && typeof b.mcp.serverId === "string") block.mcp = { serverId: clip(b.mcp.serverId, 120) };
     if (b?.browser && typeof b.browser.sessionId === "string") block.browser = { sessionId: clip(b.browser.sessionId, 80), ...(typeof b.browser.name === "string" ? { name: clip(b.browser.name, 80) } : {}) };
-    if (isTriggerBlock(block)) {
+    if (isBuiltinTrigger(block)) {
       const trigger = normalizeTriggerConfig(b);
       if (trigger) block.trigger = trigger;
     }
@@ -275,6 +483,14 @@ export function normalizeDefinition(raw: any, fallback?: Partial<WorkflowDefinit
     if (b?.join === "any" || b?.join === "all") block.join = b.join;
     if (b?.inputSchema && typeof b.inputSchema === "object") block.inputSchema = b.inputSchema;
     if (b?.outputSchema && typeof b.outputSchema === "object") block.outputSchema = b.outputSchema;
+    if (pluginOfType(type)) {
+      if (isObj(b?.config)) {
+        const config: Record<string, WorkflowSettingValue> = {};
+        for (const [k, v] of Object.entries(b.config).slice(0, 30)) { const value = settingValue(v); if (SETTING_KEY.test(k) && value !== undefined) config[k] = value; }
+        if (Object.keys(config).length) block.config = config;
+      }
+      if (typeof b?.pluginVersion === "string" && b.pluginVersion) block.pluginVersion = clip(b.pluginVersion, 40);
+    }
     return block;
   });
   const edges: WorkflowEdge[] = (raw.edges || []).map((e: any, i: number) => {
@@ -309,7 +525,14 @@ const reaches = (edges: WorkflowEdge[], from: string, to: string) => {
 };
 
 /** Graph validation. Errors block a run; warnings are advice. Saving keeps invalid drafts. */
-export function validateWorkflow(def: WorkflowDefinition, available?: { profiles?: { id: string; provider?: string }[]; mcps?: { id: string }[] }): WorkflowIssue[] {
+/** What the run's machine offers. `blocks` defaults to the contributions registered in this bundle;
+ *  `plugins` (id, enabled) distinguishes a disabled plugin from a missing one. */
+export interface WorkflowAvailability {
+  profiles?: { id: string; provider?: string }[]; mcps?: { id: string }[];
+  blocks?: WorkflowBlockContribution[]; plugins?: { id: string; enabled: boolean }[];
+}
+export function validateWorkflow(def: WorkflowDefinition, available?: WorkflowAvailability): WorkflowIssue[] {
+  const contributions = available?.blocks ?? registered;
   const issues: WorkflowIssue[] = [];
   const err = (code: string, message: string, extra: Partial<WorkflowIssue> = {}) => issues.push({ code, message, severity: "error", ...extra });
   const warn = (code: string, message: string, extra: Partial<WorkflowIssue> = {}) => issues.push({ code, message, severity: "warning", ...extra });
@@ -320,8 +543,15 @@ export function validateWorkflow(def: WorkflowDefinition, available?: { profiles
     if (!ID.test(b.id)) err("invalid-id", `Block ID '${b.id}' must start with a letter or digit and use letters, digits, _ or -`, { blockId: b.id });
     if (ids.has(b.id)) err("duplicate-id", `Block ID '${b.id}' is duplicated`, { blockId: b.id });
     ids.add(b.id);
-    const info = blockInfo(b.type);
+    const info = blockInfo(b.type, contributions);
+    const pluginId = pluginOfType(b.type);
+    if (!info && pluginId) {
+      const disabled = available?.plugins?.some(p => p.id === pluginId && !p.enabled);
+      err("plugin-missing", disabled ? `Plugin ${pluginId} is disabled on this machine ('${name}')` : `Plugin ${pluginId} is not installed on this machine ('${name}')`, { blockId: b.id });
+      continue;
+    }
     if (!info) { err("unsupported-type", `Block '${name}' has unsupported type '${b.type}'`, { blockId: b.id }); continue; }
+    if (info.plugin) validatePluginBlock(b, info.plugin, name, err, warn);
     if (!b.label.trim()) err("empty-label", "Every block needs a name", { blockId: b.id });
     if (["ai", "start_button", "user_prompt", "yes_no_prompt"].includes(b.type) && !b.prompt.trim()) err("empty-prompt", `Block '${name}' needs a prompt`, { blockId: b.id });
     if (b.type === "skill" && !b.skillId && !b.prompt.trim()) err("empty-prompt", `Skill '${name}' needs instructions or an existing skill`, { blockId: b.id });
@@ -376,7 +606,11 @@ export function validateWorkflow(def: WorkflowDefinition, available?: { profiles
     const t = edgeType(e);
     if (t === "use" && !isAgentBlock(from)) err("invalid-use", `Only AI Agent and Chatbox blocks can use '${to.label}' as a tool`, { edgeId: e.id });
     if (t === "use" && isStartBlock(to)) err("invalid-use", "Start blocks cannot be used as tools", { edgeId: e.id });
-    if (t === "path" && from.type !== "ai" && from.type !== "yes_no_prompt") err("route-label", `Paths start at an AI Agent or Yes/No Prompt ('${from.label}')`, { edgeId: e.id });
+    const fromPlugin = pluginBlock(from.type, contributions), toPlugin = pluginBlock(to.type, contributions);
+    if (t === "path" && from.type !== "ai" && from.type !== "yes_no_prompt" && !fromPlugin?.routes.length) err("route-label", `Paths start at an AI Agent, a Yes/No Prompt or a block with named routes ('${from.label}')`, { edgeId: e.id });
+    if (t === "path" && fromPlugin?.routes.length && e.label && !fromPlugin.routes.includes(e.label)) err("route-label", `'${from.label}' routes are named ${fromPlugin.routes.join(", ")}`, { edgeId: e.id });
+    if (t === "use" && toPlugin && !toPlugin.tool && toPlugin.role !== "capability") err("invalid-use", `'${to.label}' cannot be used as a tool`, { edgeId: e.id });
+    if (t !== "use" && toPlugin?.role === "trigger") err("invalid-follow", `Trigger '${to.label}' fires on its own events and cannot have incoming connections`, { edgeId: e.id });
     if (t === "path" && !e.label?.trim()) err("route-label", `Path from '${from.label}' needs a route name`, { edgeId: e.id });
     if (t === "path" && from.type === "yes_no_prompt" && e.label && !["yes", "no"].includes(e.label)) err("route-label", "Yes/No paths are named yes or no", { edgeId: e.id });
     if (t !== "use" && from.type !== "chatbox" && isCapabilityBlock(to)) err("invalid-capability", `'${to.label}' adds tools to agents; connect it with a Use connection`, { edgeId: e.id });
@@ -389,6 +623,20 @@ export function validateWorkflow(def: WorkflowDefinition, available?: { profiles
       warn("cycle", `Connection '${from.label}' → '${to.label}' closes a cycle; mark it as a loop if intended`, { edgeId: e.id });
   }
   return issues;
+}
+function validatePluginBlock(b: WorkflowBlock, c: WorkflowBlockContribution, name: string,
+  err: (code: string, message: string, extra?: Partial<WorkflowIssue>) => void, warn: (code: string, message: string, extra?: Partial<WorkflowIssue>) => void) {
+  for (const s of c.settings) {
+    const v = b.config?.[s.key];
+    if (s.type === "secret") continue;
+    if (s.required && (v === undefined || v === "") && s.default === undefined) err("missing-setting", `'${name}' needs ${s.label}`, { blockId: b.id });
+    if (v === undefined || v === "") continue;
+    if (s.type === "select" && !s.options!.includes(String(v))) err("invalid-setting", `${s.label} of '${name}' must be one of ${s.options!.join(", ")}`, { blockId: b.id });
+    if (s.type === "number" && !Number.isFinite(Number(v))) err("invalid-setting", `${s.label} of '${name}' must be a number`, { blockId: b.id });
+  }
+  if (b.timeoutSeconds !== undefined && !(b.timeoutSeconds >= 1 && b.timeoutSeconds <= 86_400)) err("invalid-timeout", `'${name}' timeout must be 1–86400 seconds`, { blockId: b.id });
+  if (b.pluginVersion && c.pluginVersion && b.pluginVersion !== c.pluginVersion)
+    warn("plugin-version", `'${name}' was configured with ${c.plugin} ${b.pluginVersion}; this machine has ${c.pluginVersion}`, { blockId: b.id });
 }
 export const blockingIssues = (issues: WorkflowIssue[]) => issues.filter(i => i.severity !== "warning");
 
@@ -488,6 +736,11 @@ output, previewed to 8,000 characters). AI prompts without {{input}} get the inp
 | task_controls | — | Use it to give an agent Git task tools (tasks_list/create/start_agent; desktop open). |
 | mcp | mcp {serverId} | Use it to attach a configured MCP server to an agent. |
 | browser | browser {sessionId, name?} | Use it to let connected agents drive a Browser panel session (desktop open; the session must allow agents). Agents call the desktop browser commands with that session. |
+
+Plugin blocks: installed plugins may add block types named "<pluginId>.<name>" (listed in the
+catalog's blocks). They take config {key: value} for the plugin's settings (secret settings are
+entered in the designer and never appear in the definition) and may have named routes used by path
+connections. A plugin block on a machine without that plugin fails validation.
 
 AI providers: profileId is an ACP profile id from the catalog (workflows__catalog). A block may
 instead name a provider (claude, codex, gemini, …); the first enabled matching profile is used.

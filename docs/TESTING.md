@@ -88,6 +88,10 @@ $env:HATO_T_ACP_PROVIDER='claude'   # adapter installed and signed in
 powershell -File tests\integration\run-windows-local.ps1 -Driver tests\integration\acp-windows-smoke.js -Hato …
 ```
 
+`workflow-plugin-blocks.js` (INC-019) installs `example-blocks`, pushes it to a daemon and runs its blocks,
+including a live plugin update during a run. Set `HATO_DAEMON_DIR` to a temporary folder first, so the test
+daemon is separate from your own.
+
 `windows-local.js` covers files (Unicode, CRLF), Git, exit codes and arguments, a ConPTY terminal (resize, Ctrl+C), a
 detected Node run configuration and, with `HATO_T_TS_SERVER` / `HATO_T_JDTLS`, language-server round-trips.
 `install-archive.js` checks `fs.installArchive` against nodejs.org; `install-languages.js` runs "Install missing

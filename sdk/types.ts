@@ -325,7 +325,12 @@ export interface PluginInfo {
   provides: string[]; requires: string[]; dependencies: string[];
   runsOn: "ui" | "workspace" | "either";
   capabilities: string[]; calls: string[];
-  /** Capabilities / `call:<id>` entries enabling would have to approve. */
+  /** Callee-side grant from the manifest's `callableBy`: modules that may call this plugin without
+   *  listing it in their own `calls`, limited to methods starting with the given prefixes
+   *  (e.g. `{"workflow-runner": ["workflowBlock."]}`). Checked by the kernel on every call;
+   *  approved as `callable:<caller>`. Absent on older kernels. */
+  callableBy?: Record<string, string[]>;
+  /** Capabilities / `call:<id>` / `callable:<id>` entries enabling would have to approve. */
   pendingApprovals: string[];
   /** Module-interpreted contributions from the manifest (see sdk/plugins.ts). */
   contributes: any;

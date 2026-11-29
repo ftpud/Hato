@@ -118,7 +118,8 @@ workflows run in a workspace daemon (`hatod`), so they keep going when the deskt
 | [INC-016](INC-016-acp-capabilities-subagents/requirements.md) | ACP features and subagents | 11-26 | Delivered |
 | [INC-017](INC-017-workflow-triggers-queues/requirements.md) | Workflow triggers, queues, Text Input | 11-27 | Delivered |
 | [INC-018](INC-018-native-windows-platform-machine-policy/requirements.md) | Native Windows, OS-neutral SDK, machine limits | 11-27 → 11-28 | In progress · epic [#27](https://github.com/ftpud/Hato/issues/27) |
-| [INC-019](INC-019-workflow-plugin-blocks/requirements.md) | Plugin-defined workflow blocks | 11-29 → | Planned · epic [#28](https://github.com/ftpud/Hato/issues/28) |
+| [INC-019](INC-019-workflow-plugin-blocks/requirements.md) | Plugin-defined workflow blocks | 11-29 | Delivered · epic [#28](https://github.com/ftpud/Hato/issues/28) |
+| [INC-020](INC-020-app-update-check/requirements.md) | App update check and rail notification | 11-29 → | Planned |
 
 ## Maintaining these docs
 

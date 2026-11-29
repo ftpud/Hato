@@ -329,7 +329,7 @@ impl Kernel {
 
     /// Record every discovered plugin (manifest, source, router slot). Disabled plugins get a slot
     /// whose error explains why calls fail.
-    fn register_discovered(&self) -> Vec<Discovered> {
+    pub(crate) fn register_discovered(&self) -> Vec<Discovered> {
         let discovered = self.discover_all();
         {
             let mut m = self.manifests.lock();
@@ -486,8 +486,9 @@ impl Kernel {
         if !escalation.is_empty() {
             let req = requester.ok_or_else(|| HostError::denied("enabling this plugin needs an approval requester"))?;
             let detail = format!(
-                "Plugin: {} ({id}, {} {})\nSource folder: {}\n\nIt asks for:\n  {}\n\n`call:<module>` entries let it call that module's methods. Only allow plugins you trust.",
-                d.manifest.display_name(), d.source.name(), d.manifest.kind, d.dir.display(), escalation.join("\n  "));
+                "Plugin: {} ({id}, {} {})\nSource folder: {}\n\nIt asks for:\n  {}\n\n`call:<module>` entries let it call that module's methods; `callable:<module>` entries let that module call its exposed methods. Only allow plugins you trust.",
+                d.manifest.display_name(), d.source.name(), d.manifest.kind, d.dir.display(),
+                escalation.iter().map(|e| crate::grants::describe_permission(e)).collect::<Vec<_>>().join("\n  "));
             self.require_approval(req, "plugins.enable", &format!("Enable plugin '{}' with these permissions?", d.manifest.display_name()), &detail)?;
             self.grants.record_approval(id, &escalation);
         }
@@ -637,11 +638,12 @@ impl Kernel {
         let dst = self.cfg.plugins_dir().join(&m.id);
         let replacing = dst.exists();
         let detail = format!(
-            "Install plugin '{}' ({}, {})\nfrom {}\n{}\nRequested capabilities: {}\nCalls: {}\n\nInstalled plugins stay disabled until you enable them.",
+            "Install plugin '{}' ({}, {})\nfrom {}\n{}\nRequested capabilities: {}\nCalls: {}{}\n\nInstalled plugins stay disabled until you enable them.",
             m.display_name(), m.id, m.kind, src.display(),
             if replacing { "This REPLACES the installed copy." } else { "" },
             if m.capabilities.is_empty() { "none".into() } else { m.capabilities.join(", ") },
-            if m.calls.is_empty() { "none".into() } else { m.calls.join(", ") });
+            if m.calls.is_empty() { "none".into() } else { m.calls.join(", ") },
+            m.callable_by.keys().map(|c| format!("\n{}", crate::grants::describe_permission(&format!("callable:{c}")))).collect::<String>());
         if !approved { self.require_approval(requester, "plugins.install", &format!("Install plugin '{}'?", m.display_name()), &detail)?; }
         // Prepare and validate before touching the installed copy or running generation.
         let pending = self.cfg.plugins_dir().join(format!(".pending-{}", m.id));
@@ -653,7 +655,8 @@ impl Kernel {
         }
         let escalation = self.grants.escalation(&m);
         if !approved && !escalation.is_empty() {
-            self.require_approval(requester, "plugins.enable", "Approve updated plugin permissions?", &escalation.join("\n"))?;
+            self.require_approval(requester, "plugins.enable", "Approve updated plugin permissions?",
+                &escalation.iter().map(|e| crate::grants::describe_permission(e)).collect::<Vec<_>>().join("\n"))?;
             self.grants.record_approval(&m.id, &escalation);
         }
         let was_enabled = self.plugin_enabled(&m.id);
@@ -725,7 +728,7 @@ impl Kernel {
             plugins::copy_plugin_dir(&dir, &immutable)?;
             let m = plugins::read_manifest(&immutable).map_err(|e| HostError::invalid(e.to_string()))?;
             if plugins::user_seed(&immutable, &m).is_none() { return Err(HostError::invalid("missing prepared bundle")); }
-            for permission in self.grants.escalation(&m) { escalations.push(format!("{}: {permission}", m.id)); }
+            for permission in self.grants.escalation(&m) { escalations.push(format!("{}: {}", m.id, crate::grants::describe_permission(&permission))); }
             prepared.push(immutable);
             manifests.push(m);
         }
@@ -900,7 +903,7 @@ impl Kernel {
                 "id": id, "name": m.display_name(), "kind": m.kind, "description": m.description, "source": source.name(),
                 "enabled": self.plugins.is_enabled(id, source), "active": active.as_ref().map(|g| g.label()),
                 "provides": m.provides, "requires": m.requires, "dependencies": m.dependencies, "runsOn": m.placement(),
-                "capabilities": m.capabilities, "calls": m.calls, "pendingApprovals": self.grants.escalation(m),
+                "capabilities": m.capabilities, "calls": m.calls, "callableBy": m.callable_by, "pendingApprovals": self.grants.escalation(m),
                 "contributes": m.contributes, "metadata": m.metadata,
                 "canRollback": self.artifacts.lock().get(id).map(|r| r.previous.iter().any(|v| Some(*v) != r.active && r.versions.iter().any(|x| x.version == *v && x.status != "failed"))).unwrap_or(false), "lastError": self.router.last_error(id),
                 "dir": if source == Source::User { Value::String(dir.to_string_lossy().into_owned()) } else { Value::Null },
@@ -971,20 +974,46 @@ impl Kernel {
                 self.grants.record_approval(id, &escalation);
             }
         }
+        self.stage_approved((&requester.module_id, requester.gen_id), &manifest, id, code, origin, &hash)
+    }
+
+    /// Stage an artifact whose permissions were already approved (the caller holds the swap lock).
+    /// `actor` is recorded in the audit log.
+    fn stage_approved(&self, actor: (&str, u64), manifest: &Manifest, id: &str, code: &str, origin: &str, hash: &str) -> HResult<Value> {
+        let manifest = manifest.clone();
         let vr = self.artifacts.lock().put(id, code, &manifest, origin)?;
         let gen = match self.spawn_generation(&manifest, vr.version, code) {
             Ok(g) => g,
             Err(e) => {
                 self.artifacts.lock().set_status(id, vr.version, "failed", &e.message);
-                self.audit.record(&requester.module_id, requester.gen_id, "modules.stage", &format!("{id}@{:04}", vr.version), &format!("failed: {e}"), None);
+                self.audit.record(actor.0, actor.1, "modules.stage", &format!("{id}@{:04}", vr.version), &format!("failed: {e}"), None);
                 return Err(HostError::new("ESTAGE", format!("{id}@{:04} failed to evaluate: {}", vr.version, e.message)));
             }
         };
         let stage_id = gen.stage_id.clone();
         self.staged.lock().insert(stage_id.clone(), gen.clone());
-        self.audit.record(&requester.module_id, requester.gen_id, "modules.stage", &format!("{id}@{:04} sha256={hash}", vr.version), "ok", None);
+        self.audit.record(actor.0, actor.1, "modules.stage", &format!("{id}@{:04} sha256={hash}", vr.version), "ok", None);
         self.ui.send(UiMsg::ModulesChanged);
         Ok(json!({"stageId": stage_id, "id": id, "version": vr.version, "label": gen.label(), "sha256": hash, "exports": gen.exports.lock().clone()}))
+    }
+
+    /// Hot-swap an active plugin to code its owner already approved (a desktop push to a daemon).
+    /// Uses the snapshot/health-check swap, so the plugin keeps its state and kernel resources.
+    pub fn swap_approved(&self, actor: &str, id: &str, code: &str) -> HResult<Value> {
+        let staged = {
+            let lock = self.swap_lock(id);
+            let _g = lock.lock();
+            let (manifest, _dir) = self.source_manifest(id)?;
+            manifest.validate()?;
+            if !self.grants.escalation(&manifest).is_empty() {
+                return Err(HostError::denied(format!("'{id}' has unapproved permissions")));
+            }
+            self.stage_approved((actor, 0), &manifest, id, code, "plugin", &sha256_hex(code.as_bytes()))?
+        };
+        let stage_id = staged["stageId"].as_str().ok_or_else(|| HostError::invalid("missing staged generation"))?;
+        let result = self.activate_staged(None, id, stage_id, false, false);
+        if result.is_err() { let _ = self.discard(stage_id); }
+        result
     }
 
     pub fn discard(&self, stage_id: &str) -> HResult<()> {

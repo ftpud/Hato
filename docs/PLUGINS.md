@@ -61,6 +61,15 @@ selection. Built-ins start enabled; installed user plugins start disabled. User 
 calls require trusted approval. Disabling a provider cascades to dependent plugins when their
 requirements can no longer be met. Unloading releases module-owned handles.
 
+**Callee-side grants.** A plugin can let a named module call some of its methods without that
+module listing it in `calls`: `"callableBy": {"workflow-runner": ["workflowBlock."]}`. Each
+entry names a caller and 1–16 method prefixes ending in `.`. The kernel checks the target's
+active generation on every `modules.call`. The grant only opens methods whose names start with
+an approved prefix, and it never widens the plugin's own calls. It needs approval as
+`callable:<caller>`. The approval prompt describes `callable:workflow-runner` as "Lets workflows
+run its blocks". Remote pushes carry the approval to the daemon. Pushing a changed plugin to a daemon swaps it live, so its snapshot state is kept; if the live swap fails, the plugin is restarted. Changing this needs a rebuilt app
+and, for remote and Cloud hosts, a new `hatod`.
+
 `ctx.host.plugins` exposes listing, contract providers and management. Management requires
 `plugins.manage`; enabling a plugin does not bypass approval. Remote push accepts only locally
 installed, approved plugins. Capability enforcement remains in the kernel.

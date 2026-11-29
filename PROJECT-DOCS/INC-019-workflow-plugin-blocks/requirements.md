@@ -2,9 +2,9 @@
 
 | | |
 | --- | --- |
-| Status | Planned |
-| Period | 2026-11-29 → |
-| Commits | — |
+| Status | Delivered (`experimental` branch) |
+| Period | 2026-11-29 |
+| Commits | Hato-plugins `3a445d1` runner, gateway, designer, example plugin · Hato: SDK contract, kernel callee grant, live daemon plugin swap, tests and docs |
 | Tracking | Epic [#28](https://github.com/ftpud/Hato/issues/28) · phases #22–#26 (label `INC-019`) |
 | Related docs | [design.md](design.md) (full design and phase checklist), `docs/WORKFLOWS.md`, `docs/PLUGINS.md`, `HatoCloud/TODO-remote-control.md` |
 
@@ -102,10 +102,39 @@ The detailed checklists are in [design.md](design.md).
 
 ## Acceptance criteria
 
-- [ ] Unit tests: contribution validation, catalog merge, workflow validation with plugin types.
-- [ ] Kernel tests: `workflow-runner` may call only `workflowBlock.*` on an opted-in plugin.
-- [ ] Runner tests: run, routes, cancel, ask/answer, card updates, missing plugin, timeout.
-- [ ] The `example-blocks` plugin's step, ask, trigger and capability blocks work in a live workflow.
-- [ ] Editing the example plugin while a run is open hot-reloads it without losing the run.
-- [ ] Secret values don't appear in exports, logs, block output or Cloud sync.
-- [ ] `docs/WORKFLOWS.md` section and a hato-plugins skill page on writing blocks.
+- [x] Unit tests: contribution validation, catalog merge, workflow validation with plugin types
+      (`tests/ts/workflow-plugin-blocks.test.mjs`).
+- [x] Kernel tests: `workflow-runner` may call only `workflowBlock.*` on an opted-in plugin
+      (`grants::tests::callee_side_grant_*`).
+- [x] Runner tests: run, routes, cancel, ask/answer, card updates, missing plugin, timeout
+      (`tests/ts/workflow-plugin-blocks.test.mjs`).
+- [x] The `example-blocks` plugin's step, ask, trigger and capability blocks work in a live workflow.
+      `tests/integration/workflow-plugin-blocks.js` runs the step, ask and trigger blocks on a
+      rebuilt kernel and a real workspace daemon (16/16 checks). Capability blocks need a
+      signed-in AI provider, so `tests/ts/workflow-plugin-blocks.test.mjs` covers them against the
+      real runner and plugin.
+- [x] Editing the example plugin while a run is open hot-reloads it without losing the run.
+      The same live check re-pushes the edited plugin; the run stays open and the ticker keeps firing.
+- [x] Secret values don't appear in exports, logs, block output or Cloud sync. They are stripped
+      on save, stored in `block_secrets` on the run machine and asserted absent from run state
+      in tests. Cloud callers can't read or set them.
+- [x] `docs/WORKFLOWS.md` section and a hato-plugins skill page on writing blocks
+      (`.agents/skills/hato-plugins/references/workflow-blocks.md`).
+
+## Implementation notes
+
+- **Kernel**: the manifest field `callableBy: {caller: [prefixes]}` adds a callee-side grant.
+  It is approved as `callable:<caller>` and shown as "Lets workflows run its blocks". The kernel
+  checks it on every `modules.call` against the target's active generation. `plugins.list`
+  reports it. Remote pushes carry the approval.
+- **Runner** (`workflow-runner/src/plugin-blocks.ts`): adds `workflowBlock.arm`/`disarm`
+  notifications for triggers. Plugins that don't implement them are fine. Secrets live in the
+  runtime's `block_secrets` table. Plugin calls are capped at 30 minutes each (the kernel call
+  limit).
+- **Cloud**: `cloudRunView` (sdk) and the runner's `via: "cloud"` check enforce the `cloud`
+  setting. The `workflows` gateway applies them to callers named `cloud`. The Hato Cloud
+  remote-control surface itself is outside this repository.
+- **Daemon plugin updates**: a changed plugin pushed to a daemon now swaps live (snapshot and
+  health check, `Kernel::swap_approved`) instead of restarting, so it keeps its state. If the
+  live swap fails, the plugin is restarted as before.
+- Open question resolved: blocks store `pluginVersion`, and a mismatch is a validation warning.
