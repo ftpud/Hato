@@ -78,6 +78,24 @@ Native pointer interactions and OS window appearance still require a desktop smo
 `cargo test --locked --no-default-features --target x86_64-pc-windows-gnu`. Neither opens a window; see
 [WINDOWS.md](WINDOWS.md).
 
+Native Windows projects run from PowerShell on the Windows machine itself, with any `hato.exe`
+(`-Hato`; default `target\debug\hato.exe`, which is locked while that build runs as your app — build another with
+`$env:CARGO_TARGET_DIR='target\e2e'; cargo build`):
+
+```powershell
+powershell -File tests\integration\run-windows-local.ps1 -Driver tests\integration\windows-local.js -Hato target\e2e\debug\hato.exe
+$env:HATO_T_ACP_PROVIDER='claude'   # adapter installed and signed in
+powershell -File tests\integration\run-windows-local.ps1 -Driver tests\integration\acp-windows-smoke.js -Hato …
+```
+
+`windows-local.js` covers files (Unicode, CRLF), Git, exit codes and arguments, a ConPTY terminal (resize, Ctrl+C), a
+detected Node run configuration and, with `HATO_T_TS_SERVER` / `HATO_T_JDTLS`, language-server round-trips.
+`install-archive.js` checks `fs.installArchive` against nodejs.org; `install-languages.js` runs "Install missing
+dependencies" for TypeScript (and JDTLS with `HATO_T_INSTALL_JAVA=1`) into `HATO_LANGUAGE_TOOLS_HOME`.
+`acp-windows-smoke.js` prints `SMOKE {…}` with the `platforms.windows` entry (`testedVersion`) to record in the
+provider manifest. `remote-policy-ssh.js` checks machine limits against any SSH host (`HATO_T_SSH_*`, `HATO_T_SSH_ROOT`).
+Kernel tests on Linux and macOS run in `.github/workflows/unix-tests.yml`.
+
 ## SSH password logins
 
 `tests/integration/ssh-password.sh` needs `gcc`, `openssl` and `/usr/sbin/sshd`, and no root: it starts throwaway servers and

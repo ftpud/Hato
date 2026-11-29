@@ -43,6 +43,8 @@ Two layers, both edited from the panel's machine settings (sliders button):
       machine's runtime is too old to accept them.
 - [x] Tests: `Hato-plugins/tests/remote-policy.test.mjs` (policy, pushes, idle timing, agent limits).
 - [ ] Try it against a real SSH machine. ([#17](https://github.com/ftpud/Hato/issues/17))
+      _Driver written (TESTING_REQUIRED):_ `tests/integration/remote-policy-ssh.js` (limits validated, kept across a daemon
+      restart, agent limits applied without errors).
 - [ ] Release step: bump `remote` (0.1.8 → 0.1.9) and `agents` (agent-runner 0.1.20 → 0.1.21) ([#18](https://github.com/ftpud/Hato/issues/18))
       through `npm run release:prepare`.
 
@@ -67,13 +69,19 @@ Two layers, both edited from the panel's machine settings (sliders button):
 - [x] Tests: `host_policy` unit tests, Windows memory-limit enforcement test
       (`host::process::memory_limit_tests`), `kernel/tests/daemon_policy.rs` end to end.
 - [ ] Linux: cgroup limits (CPU, whole-tree memory) instead of per-process `RLIMIT_AS`. ([#19](https://github.com/ftpud/Hato/issues/19))
+      _Written (TESTING_REQUIRED):_ memory through a transient `systemd-run --user --scope` (MemoryMax, MemorySwapMax=0) when
+      the user manager allows it, else `RLIMIT_AS`; reported as `memoryLimitScope` (tree/process/none) and shown in the
+      machine settings. CPU needs a new policy field (not done).
 - [ ] Run the Unix tests (`allocation_past_the_limit_fails`, `daemon_policy`) on Linux/macOS. ([#20](https://github.com/ftpud/Hato/issues/20))
+      _Written (TESTING_REQUIRED):_ `.github/workflows/unix-tests.yml` (ubuntu-latest, macos-latest; headless build).
       _macOS (2026-11-29):_ `daemon_policy` passes; the memory-limit tests failed because every limited
       spawn returned `ENOEXEC` (EINVAL from `setrlimit`). Now refused with `EPOLICY`
       (`macos_refuses_a_memory_limit_it_cannot_enforce`). Linux still to run.
 - [ ] Hardening: an older or mismatched `hatod` crashed the desktop when the chat model picker ([#21](https://github.com/ftpud/Hato/issues/21))
       was opened (exit 0xc000041d, fixed by restarting the daemon). A daemon reply the desktop
       cannot handle should become an error, not a crash.
+      _Hardened (TESTING_REQUIRED):_ the AI panel drops model options without an id and repeated ids, so a mismatched
+      daemon's model list cannot produce missing or duplicate element keys.
       _Analysis:_ 0xc000041d is the same exit as the popup stack overflow fixed in 64e0d72 (the model
       picker is a popup); the desktop's daemon reply paths (`daemon/client.rs`, `daemon_link.rs`)
       already turn malformed replies into errors. Needs a Windows repro with an old `hatod` to close.

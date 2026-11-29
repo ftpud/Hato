@@ -126,7 +126,12 @@ note?: string }`; status comes from the smoke test, never from assumptions.
       _Done:_ manifest form `requires: [{ tool: "git-bash", env: "<VAR>" }]`.
 - [ ] Smoke-test each adapter on Windows: claude, codex, copilot, opencode — spawn, auth, prompt, tool calls, ([#4](https://github.com/ftpud/Hato/issues/4))
       cancel, terminal tool, file edits with CRLF; record tested adapter version in the manifest `note`.
+      _Written, needs a signed-in run (TESTING_REQUIRED):_ `tests/integration/acp-windows-smoke.js` (one provider per run,
+      `HATO_T_ACP_PROVIDER`) prints `SMOKE {…}` with the `platforms.windows` entry to record (`testedVersion`).
 - [ ] Re-run the adapter smoke test when an adapter version changes (CI job or release checklist item). ([#5](https://github.com/ftpud/Hato/issues/5))
+      _Written (TESTING_REQUIRED):_ `platforms.<os>.testedVersion`; `supportForVersion` (sdk/platform.ts) turns a recorded
+      result back into `untested` when the installed adapter differs (ACP adapter rows); a plugin test requires
+      `testedVersion` for every recorded Windows result.
 - [x] **[M]** `agent-runner` / `persistent-agents`: env and cwd on Windows; no `sh` wrappers.
       _Done:_ agent-runner only; it needs the daemon, which is not on Windows yet.
 
@@ -137,17 +142,23 @@ note?: string }`; status comes from the smoke test, never from assumptions.
       machine (this executable locally, the uploaded daemon over SSH): each redirect re-validated, SHA-256 checked before
       unpacking, entries and links confined, size caps, swapped in over the old copy (`kernel/src/host/archive.rs`).
       Needs `net.fetch` and a writable fs grant; Cloud targets are refused for now. Needs an app rebuild and new `hatod`.
+      _Verified on Windows 11:_ `tests/integration/install-archive.js` (real nodejs.org archive, checksum refusal, extraction,
+      replace in place); renames retry while a virus scanner holds freshly extracted files ("Access is denied").
 - [x] **[M]** Rewrite `language-service` dependency installer in TypeScript on that primitive (removes Python ([#7](https://github.com/ftpud/Hato/issues/7))
       requirement on all platforms); Windows URLs: Adoptium `os=windows` zip, Node `win-x64.zip`;
       root `%LOCALAPPDATA%\Hato\language-tools`; `bin\java.exe`, `node.exe`.
       _Done:_ `dependency-installer.ts`: one `sh` / PowerShell probe (tools root, platform, runtimes and versions);
       policy in TypeScript; a write grant on the tools folder only, requested when installing.
+      _Verified on Windows 11:_ `tests/integration/install-languages.js` installs the TypeScript server and JDTLS + JDK (Adoptium
+      Windows zip) without Python, and both serve definitions.
 - [x] **[M]** jdtls: launch `java -jar …launcher.jar -configuration config_win` instead of `jdtls.bat`. ([#8](https://github.com/ftpud/Hato/issues/8))
       _Done:_ the wrapper runs `java … -jar plugins/org.eclipse.equinox.launcher_*.jar -configuration config_<os>[_arm]`.
 - [x] **[M]** typescript-language-server via resolved shim (`node.exe …cli.mjs --stdio`).
 - [x] **[M]** LSP URI mapping: `C:/x` ↔ `file:///c%3A/x`, case-insensitive compare; tests for definition/ ([#9](https://github.com/ftpud/Hato/issues/9))
       references/diagnostics/rename round-trips.
       _Done:_ `workspacePath` accepts `file:///c%3A/…` case-insensitively; round-trip tests against a real server still to do.
+      _Verified on Windows 11 (2026-11-29):_ `tests/integration/windows-local.js` — TypeScript definition (URI `file:///c%3A/…`),
+      hover, workspace symbols and diagnostics, and a Java definition through JDTLS. Hato has no references/rename requests.
 - [x] **[M]** Per-platform `installHint` in language manifests (`language-typescript`, `language-java`, `language-sap`). ([#10](https://github.com/ftpud/Hato/issues/10))
       _Done:_ `installHints.{windows,macos,linux}` + `installHintFor` in `sdk/languages.ts`; `language-sap`
       has no language server, so it needs none.
@@ -165,6 +176,9 @@ note?: string }`; status comes from the smoke test, never from assumptions.
       exe is locked); the desktop views daemon terminals over the socket (`pty::open_daemon`), since the GUI exe
       has no console inside ConPTY; persistent processes pass `--spec` (no POSIX shell).
 - [ ] **[N]** `daemon_link.rs`: upload path `%LOCALAPPDATA%` for a Windows daemon. ([#11](https://github.com/ftpud/Hato/issues/11))
+      _Written (TESTING_REQUIRED):_ Windows OpenSSH hosts (x64) get `hato-<tag>.exe` under `%LOCALAPPDATA%\Hato\daemon\bin`
+      (PowerShell stdin upload), and daemon commands go through `RemoteShell::Windows` (`daemon_command`); `daemon ensure`
+      detaches with `CREATE_BREAKAWAY_FROM_JOB`; first install asks for consent; watch/installArchive get drive paths.
       _Done:_ platform detection (`SshMaster::platform`: `uname -sm`, MSYS names, else Windows OpenSSH home +
       `%PROCESSOR_ARCHITECTURE%`), reported by `ssh.connect`, recorded by projects, carried as `WorkspaceDescriptor.os`.
 - [x] **[N]** Per-platform remote quoting (`sh_quote` vs PowerShell/cmd) behind one function. ([#12](https://github.com/ftpud/Hato/issues/12))
@@ -177,14 +191,27 @@ note?: string }`; status comes from the smoke test, never from assumptions.
       _Input side done:_ `sftp::to_wire` sends drive paths (`C:/x`, backslash form, `C:`) as `/C:/x` in every SFTP
       request, and SSH grant roots and remote joins accept them. Paths the kernel returns stay `/C:/…`; returning the
       drive form waits for #11. Not yet run against a Windows OpenSSH server.
+      _Output side written (TESTING_REQUIRED):_ grant roots, `fs.realpath/stat/list`, `fs.installArchive` and `ssh.connect`
+      `home` now return `C:/…` for Windows hosts (internally still `/C:/…`).
 - [ ] Build: `x86_64-pc-windows-gnu` daemon bundled (x64 only). ([#14](https://github.com/ftpud/Hato/issues/14))
+      _Written (TESTING_REQUIRED):_ `binary_for` finds `target/x86_64-pc-windows-gnu/release/hato.exe` (a Windows desktop
+      uploads its own `hato.exe`); `tools/build-hatod.sh x86_64-pc-windows-gnu`; release job `windows-daemon` (zig)
+      bundled by `package-macos.sh`. ARM64 hosts get a clear "x64 only" error.
 
 ## Phase 6 — Tests, packaging, docs
 - [ ] Integration suite for local Windows projects (extend `tests/integration/run-windows.sh`): terminal, files, ([#15](https://github.com/ftpud/Hato/issues/15))
       git, run config, LSP (TS + Java), one ACP adapter.
+      _Verified on Windows 11 (2026-11-29), all checks passing:_ `tests/integration/run-windows-local.ps1` + `windows-local.js`
+      (native `C:\` project: files, CRLF, Git, exit codes and argv, ConPTY output/resize/Ctrl+C, a detected Node run
+      configuration, TypeScript and Java LSP). Found and fixed: programs in terminals ignored Ctrl+C when Hato's launcher
+      had set "ignore Ctrl+C" (inherited; `pty::allow_ctrl_c_in_terminals`). Still open: one ACP adapter (#4); Ctrl+Break
+      is not scripted.
 - [x] Unit tests: path canonicalization, URI mapping, shim parsing, cmd quoting, platform detection.
       _Done:_ `tests/ts/platform.test.mjs`, kernel `find_program`/`shell_candidate` tests; integration tests still to do.
 - [ ] Code signing for the Windows package (SmartScreen) and add it to the release workflow. ([#16](https://github.com/ftpud/Hato/issues/16))
+      _Written (TESTING_REQUIRED):_ `package-windows.sh` signs with `osslsigncode` when `WINDOWS_CERTIFICATE_PFX` is set
+      (`WINDOWS_SIGNING_REQUIRED=1` makes it mandatory); release job `windows` (ubuntu-latest) decodes the
+      `WINDOWS_CERTIFICATE_PFX_BASE64` / `WINDOWS_CERTIFICATE_PASSWORD` secrets and publishes the zip. Needs a certificate.
 - [x] Docs: rewrite `docs/WINDOWS.md` (native + WSL + SSH matrix), update `ARCHITECTURE.md` machine model.
 
 ## Open questions

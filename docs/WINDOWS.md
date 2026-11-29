@@ -100,9 +100,12 @@ same as on Unix.
 ## Limitations
 
 * The Windows daemon holds terminals and processes; background agents and workflows on it are untested in native
-  projects (use a WSL or SSH project for them). Its SSH command route and the Cloud connector are Unix-only. SSH to
-  Windows hosts is not supported (hosts must be Linux or macOS).
-* Native ACP adapters are marked *untested* until their Windows smoke test is recorded in the provider manifest.
+  projects (use a WSL or SSH project for them). Its SSH command route and the Cloud connector are Unix-only.
+* SSH to Windows OpenSSH hosts (x64; not yet verified on a real host): commands run through `powershell.exe
+  -EncodedCommand`, SFTP paths are shown as `C:/…`, and the daemon is uploaded to `%LOCALAPPDATA%Hatodaemon`
+  (a Windows desktop uploads its own `hato.exe`; macOS packages bundle a cross-built one). ARM64 hosts are refused.
+* Native ACP adapters are marked *untested* until their Windows smoke test is recorded in the provider manifest
+  (`tests/integration/acp-windows-smoke.js`), and again whenever the installed adapter differs from the tested version.
 * Workflow File/Pipe Triggers watch files only: named pipes (`mkfifo`) do not exist on native Windows.
 * Started from Explorer or the Start menu, Hato does not add its working folder as a project; pass
   `hato.exe --root C:\path` to open a folder on start.
