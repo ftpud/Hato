@@ -32,6 +32,21 @@ stage="dist/windows/Hato"
 rm -rf dist/windows
 mkdir -p "$stage/node_modules/@esbuild/win32-x64"
 x86_64-w64-mingw32-strip -o "$stage/hato.exe" target/x86_64-pc-windows-gnu/release/hato.exe
+# Authenticode (SmartScreen): WINDOWS_CERTIFICATE_PFX (a .pfx path) and WINDOWS_CERTIFICATE_PASSWORD.
+# WINDOWS_SIGNING_REQUIRED=1 makes a missing certificate an error instead of an unsigned package.
+if [ -n "${WINDOWS_CERTIFICATE_PFX:-}" ]; then
+  osslsigncode sign -pkcs12 "$WINDOWS_CERTIFICATE_PFX" -pass "${WINDOWS_CERTIFICATE_PASSWORD:-}" \
+    -n Hato -i https://github.com/ftpud/Hato -h sha256 \
+    -ts "${WINDOWS_TIMESTAMP_URL:-http://timestamp.digicert.com}" \
+    -in "$stage/hato.exe" -out "$stage/hato.signed.exe"
+  mv -f "$stage/hato.signed.exe" "$stage/hato.exe"
+  osslsigncode verify -in "$stage/hato.exe" >/dev/null
+elif [ "${WINDOWS_SIGNING_REQUIRED:-0}" = 1 ]; then
+  echo "WINDOWS_SIGNING_REQUIRED=1 but WINDOWS_CERTIFICATE_PFX is not set" >&2
+  exit 1
+else
+  echo "Windows package is unsigned (set WINDOWS_CERTIFICATE_PFX to sign)" >&2
+fi
 cp -R grants sdk "$stage/"
 cp plugins.lock.json "$stage/"
 # Keeps in-app module builds working without Node on the Windows side.

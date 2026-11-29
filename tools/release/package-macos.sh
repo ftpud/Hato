@@ -24,6 +24,11 @@ for arch in x86_64 aarch64; do
   tar -xzf "daemon-artifacts/hatod-linux-$arch/hatod-$RELEASE_VERSION-linux-$arch.tar.gz" -C "$destination"
   mv "$destination/hatod" "$destination/hato"
 done
+# Windows OpenSSH hosts (x64): found by daemon_link::binary_for as target/<triple>/release/hato.exe.
+destination="$runtime/target/x86_64-pc-windows-gnu/release"
+mkdir -p "$destination"
+unzip -q -o "daemon-artifacts/hatod-windows-x86_64/hatod-$RELEASE_VERSION-windows-x86_64.zip" -d "$destination"
+mv "$destination/hatod.exe" "$destination/hato.exe"
 /usr/libexec/PlistBuddy -c 'Clear dict' "$contents/Info.plist"
 /usr/libexec/PlistBuddy -c 'Add :CFBundleIdentifier string app.hato.desktop' "$contents/Info.plist"
 /usr/libexec/PlistBuddy -c 'Add :CFBundleName string Hato' "$contents/Info.plist"
