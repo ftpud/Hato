@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | In progress (`experimental` branch) |
 | Period | 2026-11-27 → 2026-11-28 |
-| Commits | `20c4ab2` native Windows workspaces · `451e3b8` platform-neutral SDK · `3834520` remote platform detection · `8886499` per-OS plugin support · `5d078ec` daemon install consent · `8fb2318` Windows daemon, machine limits · `64e0d72` Windows popup crash, crash logging · `025ce63` split `minSizes` · `40feffd` fix |
+| Commits | `20c4ab2` native Windows workspaces · `451e3b8` platform-neutral SDK · `3834520` remote platform detection · `8886499` per-OS plugin support · `5d078ec` daemon install consent · `8fb2318` Windows daemon, machine limits · `64e0d72` Windows popup crash, crash logging · `025ce63` split `minSizes` · `40feffd` fix · `2e27065` Windows remote quoting, `ui.revealPath`, macOS memory limits · `9f2db5c` plugins lock → Hato-plugins `01520a8` (foundation 0.1.71, git 0.1.22, remote 0.1.10) |
 | Tracking | Epic [#27](https://github.com/ftpud/Hato/issues/27) · open items #1–#21 (label `INC-018`) |
 | Related docs | [windows-plan.md](windows-plan.md), [runtime-policy-plan.md](runtime-policy-plan.md), `docs/WINDOWS.md` |
 
