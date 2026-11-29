@@ -1,0 +1,44 @@
+name: Backlog item
+description: A piece of work belonging to a Product Increment
+type: Feature
+body:
+  - type: input
+    id: increment
+    attributes:
+      label: Increment
+      description: "INC-NNN and its spec path, e.g. PROJECT-DOCS/INC-019-workflow-plugin-blocks/"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What and why
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: Checklist of verifiable outcomes (tests, snapshot, live check).
+      value: |
+        - [ ] 
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: UI or Functional
+      description: Add the matching label (UI / Functional), plus Security or Usability if it applies.
+      options: [UI, Functional]
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Layer
+      description: Native changes need an app rebuild and restart (or a new hatod).
+      multiple: true
+      options: [native (Rust kernel/daemon), module (TypeScript, hot reload), sdk (shared contract)]
+  - type: input
+    id: blocked
+    attributes:
+      label: Blocked by
+      description: "#N, if any"

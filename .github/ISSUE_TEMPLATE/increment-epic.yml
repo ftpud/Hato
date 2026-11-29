@@ -1,0 +1,35 @@
+name: Increment epic
+description: Tracking issue for a new Product Increment (one per INC-NNN)
+title: "INC-NNN: <feature>"
+type: Feature
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write `PROJECT-DOCS/INC-NNN-<feature>/requirements.md` first, create the `INC-NNN` label,
+        then file backlog items and attach them as sub-issues.
+  - type: input
+    id: spec
+    attributes:
+      label: Spec
+      description: Path to requirements.md
+    validations:
+      required: true
+  - type: dropdown
+    id: status
+    attributes:
+      label: Status
+      options: [Planned, In progress]
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+    validations:
+      required: true
+  - type: textarea
+    id: items
+    attributes:
+      label: Backlog
+      description: Task list of child issues.
+      value: |
+        - [ ] #

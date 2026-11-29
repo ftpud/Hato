@@ -1,0 +1,37 @@
+name: Bug
+description: Something isn't working
+type: Bug
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does the project run
+      multiple: true
+      options: [Local macOS, Local Linux, Native Windows, WSL, SSH host, Hato Cloud]
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Hato version or commit, hatod version, relevant plugin versions.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant kernel.log or module logs. Remove secrets and personal paths.
+      render: text
+  - type: input
+    id: increment
+    attributes:
+      label: Increment
+      description: Related INC-NNN, if known.

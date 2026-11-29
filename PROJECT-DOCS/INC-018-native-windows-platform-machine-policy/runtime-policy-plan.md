@@ -1,5 +1,7 @@
 # Remote runtime: settings and safe boundaries
 
+> Part of [INC-018](requirements.md). Open items are tracked as GitHub issues under epic [#27](https://github.com/ftpud/Hato/issues/27); the issue is the source of truth for status.
+
 Goal: a settings button on the Remote runtime panel that configures, per machine, what the Hato
 daemon (`hatod`) and the agents/plugins it runs may do.
 
@@ -40,8 +42,8 @@ Two layers, both edited from the panel's machine settings (sliders button):
 - [x] Agent limits are applied by the agent runtime; the panel says so and shows when the
       machine's runtime is too old to accept them.
 - [x] Tests: `Hato-plugins/tests/remote-policy.test.mjs` (policy, pushes, idle timing, agent limits).
-- [ ] Try it against a real SSH machine.
-- [ ] Release step: bump `remote` (0.1.8 → 0.1.9) and `agents` (agent-runner 0.1.20 → 0.1.21)
+- [ ] Try it against a real SSH machine. ([#17](https://github.com/ftpud/Hato/issues/17))
+- [ ] Release step: bump `remote` (0.1.8 → 0.1.9) and `agents` (agent-runner 0.1.20 → 0.1.21) ([#18](https://github.com/ftpud/Hato/issues/18))
       through `npm run release:prepare`.
 
 ## Phase 2: daemon-enforced limits (Rust, needs a `hatod` rebuild and upgrade)
@@ -61,9 +63,9 @@ Two layers, both edited from the panel's machine settings (sliders button):
 - [x] Panel section "Enforced by the daemon"; older daemons get a "use Force upgrade" hint.
 - [x] Tests: `host_policy` unit tests, Windows memory-limit enforcement test
       (`host::process::memory_limit_tests`), `kernel/tests/daemon_policy.rs` end to end.
-- [ ] Linux: cgroup limits (CPU, whole-tree memory) instead of per-process `RLIMIT_AS`.
-- [ ] Run the Unix tests (`allocation_past_the_limit_fails`, `daemon_policy`) on Linux/macOS.
-- [ ] Hardening: an older or mismatched `hatod` crashed the desktop when the chat model picker
+- [ ] Linux: cgroup limits (CPU, whole-tree memory) instead of per-process `RLIMIT_AS`. ([#19](https://github.com/ftpud/Hato/issues/19))
+- [ ] Run the Unix tests (`allocation_past_the_limit_fails`, `daemon_policy`) on Linux/macOS. ([#20](https://github.com/ftpud/Hato/issues/20))
+- [ ] Hardening: an older or mismatched `hatod` crashed the desktop when the chat model picker ([#21](https://github.com/ftpud/Hato/issues/21))
       was opened (exit 0xc000041d, fixed by restarting the daemon). A daemon reply the desktop
       cannot handle should become an error, not a crash.
 

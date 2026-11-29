@@ -1,5 +1,7 @@
 # Native Windows workspaces — TODO
 
+> Part of [INC-018](requirements.md). Open items are tracked as GitHub issues under epic [#27](https://github.com/ftpud/Hato/issues/27); the issue is the source of truth for status.
+
 Goal: Windows projects (`C:\…`, and later Windows SSH hosts) with native terminals (pwsh/cmd), Git for Windows,
 language servers and ACP agents — alongside today's WSL/SSH-Linux projects (`docs/WINDOWS.md`).
 
@@ -78,9 +80,9 @@ note?: string }`; status comes from the smoke test, never from assumptions.
 - [x] **[N]** Process kill semantics on Windows (Job Object per run so children die with the run).
       _Done:_ processes already used `taskkill /T`; PTYs now do too, only while the shell is alive (no Job Objects).
 - [x] **[M]** `projects` UI: "Local folder" option on Windows next to WSL/SSH; `hato.exe --root C:\…`.
-- [ ] **[M]** `files`: search/gitignore/change-capture without `sh` (use kernel fs + `rg.exe`/`git.exe` directly);
+- [ ] **[M]** `files`: search/gitignore/change-capture without `sh` (use kernel fs + `rg.exe`/`git.exe` directly); ([#1](https://github.com/ftpud/Hato/issues/1))
       CRLF and case-insensitive path handling.
-- [ ] **[M]** `git` / `git-tasks`: run `git.exe` directly (no `sh -c`), worktrees on Windows paths,
+- [ ] **[M]** `git` / `git-tasks`: run `git.exe` directly (no `sh -c`), worktrees on Windows paths, ([#2](https://github.com/ftpud/Hato/issues/2))
       `core.autocrlf`/long paths notes; detect Git for Windows and show install hint if missing.
 - [x] **[M]** `run` / `run-configurations` / `workflow-runner`: user commands via `runUserCommand` and the selected
       shell profile (pwsh `-NoProfile -Command`, `cmd /d /s /c`, Git Bash `-lc`, login shell on Unix); per-config
@@ -89,7 +91,7 @@ note?: string }`; status comes from the smoke test, never from assumptions.
 - [x] **[M]** Remove remaining `sh` from browser, debug, projects, opencode-provider, ui/explorer, ui/terminal-panel,
       ui/viewer (argv spawns / kernel fs).
       _Done:_ git-tasks uses `printenv`; browser/opencode/acp/agent-runner keep POSIX-only branches (allowlisted).
-- [ ] **[M]** `ui/explorer`, `ui/viewer`: path display, reveal-in-Explorer, drive roots.
+- [ ] **[M]** `ui/explorer`, `ui/viewer`: path display, reveal-in-Explorer, drive roots. ([#3](https://github.com/ftpud/Hato/issues/3))
 - [x] Update `docs/WINDOWS.md` and `docs/COMPATIBILITY.md`.
       _Done:_ `docs/WINDOWS.md` and `ARCHITECTURE.md`; `docs/COMPATIBILITY.md` not changed.
 
@@ -115,27 +117,27 @@ note?: string }`; status comes from the smoke test, never from assumptions.
 - [x] **[M]** `requires` detection: `git-bash` → resolve Git for Windows `bash.exe`, pass via the agent's documented
       option/env (verify e.g. Claude Code's Git Bash path setting against current docs), else install hint.
       _Done:_ manifest form `requires: [{ tool: "git-bash", env: "<VAR>" }]`.
-- [ ] Smoke-test each adapter on Windows: claude, codex, copilot, opencode — spawn, auth, prompt, tool calls,
+- [ ] Smoke-test each adapter on Windows: claude, codex, copilot, opencode — spawn, auth, prompt, tool calls, ([#4](https://github.com/ftpud/Hato/issues/4))
       cancel, terminal tool, file edits with CRLF; record tested adapter version in the manifest `note`.
-- [ ] Re-run the adapter smoke test when an adapter version changes (CI job or release checklist item).
+- [ ] Re-run the adapter smoke test when an adapter version changes (CI job or release checklist item). ([#5](https://github.com/ftpud/Hato/issues/5))
 - [x] **[M]** `agent-runner` / `persistent-agents`: env and cwd on Windows; no `sh` wrappers.
       _Done:_ agent-runner only; it needs the daemon, which is not on Windows yet.
 
 ## Phase 4 — Language servers & runtimes
-- [ ] **[N]** Reusable primitive: HTTPS download → sha256 verify → extract `.zip`/`.tar.gz` into a granted dir
+- [ ] **[N]** Reusable primitive: HTTPS download → sha256 verify → extract `.zip`/`.tar.gz` into a granted dir ([#6](https://github.com/ftpud/Hato/issues/6))
       (contract in `sdk/types.ts`).
       _Interim:_ the Python installer now supports Windows x64 (zip, `.exe`, `.cmd` wrappers, safe lock); Python is
       still required. The download must run on the workspace machine, so for SSH this primitive belongs in the daemon.
-- [ ] **[M]** Rewrite `language-service` dependency installer in TypeScript on that primitive (removes Python
+- [ ] **[M]** Rewrite `language-service` dependency installer in TypeScript on that primitive (removes Python ([#7](https://github.com/ftpud/Hato/issues/7))
       requirement on all platforms); Windows URLs: Adoptium `os=windows` zip, Node `win-x64.zip`;
       root `%LOCALAPPDATA%\Hato\language-tools`; `bin\java.exe`, `node.exe`.
-- [ ] **[M]** jdtls: launch `java -jar …launcher.jar -configuration config_win` instead of `jdtls.bat`.
+- [ ] **[M]** jdtls: launch `java -jar …launcher.jar -configuration config_win` instead of `jdtls.bat`. ([#8](https://github.com/ftpud/Hato/issues/8))
       _Interim:_ a `.cmd` wrapper runs jdtls's Python launcher (which picks `config_win`).
 - [x] **[M]** typescript-language-server via resolved shim (`node.exe …cli.mjs --stdio`).
-- [x] **[M]** LSP URI mapping: `C:/x` ↔ `file:///c%3A/x`, case-insensitive compare; tests for definition/
+- [x] **[M]** LSP URI mapping: `C:/x` ↔ `file:///c%3A/x`, case-insensitive compare; tests for definition/ ([#9](https://github.com/ftpud/Hato/issues/9))
       references/diagnostics/rename round-trips.
       _Done:_ `workspacePath` accepts `file:///c%3A/…` case-insensitively; round-trip tests against a real server still to do.
-- [ ] **[M]** Per-platform `installHint` in language manifests (`language-typescript`, `language-java`, `language-sap`).
+- [ ] **[M]** Per-platform `installHint` in language manifests (`language-typescript`, `language-java`, `language-sap`). ([#10](https://github.com/ftpud/Hato/issues/10))
 - [x] **[M]** `debug` (DAP): adapter launch without `sh`; Windows path mapping.
       _Done:_ uses `python` on Windows and Windows path mapping; relay still needs Python.
 
@@ -149,19 +151,19 @@ note?: string }`; status comes from the smoke test, never from assumptions.
       _Done:_ `daemon.local` on Windows; the daemon runs from a content-named copy in `~/.hato/bin` (a running
       exe is locked); the desktop views daemon terminals over the socket (`pty::open_daemon`), since the GUI exe
       has no console inside ConPTY; persistent processes pass `--spec` (no POSIX shell).
-- [ ] **[N]** `daemon_link.rs`: upload path `%LOCALAPPDATA%` for a Windows daemon.
+- [ ] **[N]** `daemon_link.rs`: upload path `%LOCALAPPDATA%` for a Windows daemon. ([#11](https://github.com/ftpud/Hato/issues/11))
       _Done:_ platform detection (`SshMaster::platform`: `uname -sm`, MSYS names, else Windows OpenSSH home +
       `%PROCESSOR_ARCHITECTURE%`), reported by `ssh.connect`, recorded by projects, carried as `WorkspaceDescriptor.os`.
-- [ ] **[N]** Per-platform remote quoting (`sh_quote` vs PowerShell/cmd) behind one function.
-- [ ] **[N]** SFTP on Windows OpenSSH: path form `/C:/…` ↔ `C:/…`.
-- [ ] Build: `x86_64-pc-windows-gnu` daemon bundled (x64 only).
+- [ ] **[N]** Per-platform remote quoting (`sh_quote` vs PowerShell/cmd) behind one function. ([#12](https://github.com/ftpud/Hato/issues/12))
+- [ ] **[N]** SFTP on Windows OpenSSH: path form `/C:/…` ↔ `C:/…`. ([#13](https://github.com/ftpud/Hato/issues/13))
+- [ ] Build: `x86_64-pc-windows-gnu` daemon bundled (x64 only). ([#14](https://github.com/ftpud/Hato/issues/14))
 
 ## Phase 6 — Tests, packaging, docs
-- [ ] Integration suite for local Windows projects (extend `tests/integration/run-windows.sh`): terminal, files,
+- [ ] Integration suite for local Windows projects (extend `tests/integration/run-windows.sh`): terminal, files, ([#15](https://github.com/ftpud/Hato/issues/15))
       git, run config, LSP (TS + Java), one ACP adapter.
 - [x] Unit tests: path canonicalization, URI mapping, shim parsing, cmd quoting, platform detection.
       _Done:_ `tests/ts/platform.test.mjs`, kernel `find_program`/`shell_candidate` tests; integration tests still to do.
-- [ ] Code signing for the Windows package (SmartScreen) and add it to the release workflow.
+- [ ] Code signing for the Windows package (SmartScreen) and add it to the release workflow. ([#16](https://github.com/ftpud/Hato/issues/16))
 - [x] Docs: rewrite `docs/WINDOWS.md` (native + WSL + SSH matrix), update `ARCHITECTURE.md` machine model.
 
 ## Open questions

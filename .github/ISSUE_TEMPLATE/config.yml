@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Product Increments (PROJECT-DOCS)
+    url: https://github.com/ftpud/Hato/tree/main/PROJECT-DOCS
+    about: Specs for every increment. Check the index before filing a feature.

@@ -35,5 +35,14 @@ relevant subsystem guides; load only the branches needed for the task.
 Module sources live in the nested `Hato-plugins/` repository (its own Git history and
 `AGENTS.md`); `sdk/` and `kernel/` belong to this repository. Keep commits separate.
 
+## Project increments
+
+Product Increments (`PROJECT-DOCS/INC-NNN-<feature>/requirements.md`) record what is built,
+why, and its status. Before starting a feature, check the index in `PROJECT-DOCS/README.md`, and
+keep the matching increment current as work lands. See
+[the Hato project docs skill](.agents/skills/hato-project-docs/SKILL.md).
+
+## Editor reference
+
 For the source editor, diff/markdown views, syntax highlighting and color schemes, and the
 completion/hover/definition seams, see [the Hato editor skill](.agents/skills/hato-editor/SKILL.md).
