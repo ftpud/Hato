@@ -45,7 +45,8 @@ pub const F_EOF: u8 = 7;
 /// Desktop → daemon (`exec`/`pty.exec`): signal name (`TERM`, `KILL`, `INT`, `HUP`) for the program's process group.
 pub const F_SIGNAL: u8 = 8;
 /// Operations advertised in `hello` beyond ABI 1, so a desktop routes through them only when present.
-pub const FEATURES: &[&str] = &["exec", "pty.exec", "fs"];
+/// `cloud.browser`: host-approved browser devices and the restricted browser channel (INC-021).
+pub const FEATURES: &[&str] = &["exec", "pty.exec", "fs", "cloud.browser"];
 pub(crate) const MAX_FRAME: usize = 16 * 1024 * 1024;
 
 pub(crate) fn frame_header(h: &[u8; 5]) -> io::Result<(u8, usize)> {
