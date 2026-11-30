@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | In progress — implemented and unit tested; awaiting an app rebuild for the live checks |
 | Period | 2026-11-29 → |
-| Commits | — |
+| Commits | Hato `d62f465`, `6bace42` · Hato-plugins `f07a785`, `9e46faf` (published foundation 0.1.77) |
 | Tracking | Epic and backlog items not filed yet (GitHub CLI unavailable in this session); reserve label `INC-020` and fill this row when the epic is created. |
 | Related docs | [design.md](design.md) (version rules, platform mapping, self-update feasibility), `PLUGIN-DOCS/03-rails.md`, `docs/RELEASING.md`, `sdk/types.ts` |
 
