@@ -291,6 +291,11 @@ export interface EnvInfo {
    *  `daemon.local` (a workspace daemon for local projects). Test these rather than `platform`. */
   hostFeatures?: string[];
   abiVersion: 1; appName: string; platform: string; arch: string; home: string | null;
+  /** Numeric build version, e.g. `0.8.0` (absent on older hosts). */
+  appVersion?: string;
+  /** Full release label from the release workflow, e.g. `0.8.0-EXPERIMENTAL` or `beta-0.0.1`;
+   *  null in source/dev builds (absent on older hosts). Compare releases with this when present. */
+  appReleaseLabel?: string | null;
   /** The running Hato binary; inside a daemon, the daemon's own copy (absent on older hosts). */
   executable?: string | null;
   dataDir: string; sharedDir: string; initialRoot: string | null;

@@ -10,7 +10,8 @@ record the result in the header of each file.
   before the release can be signed off.
 - **Experimental** — INC-018 (native Windows / machine policy) and INC-019 (plugin workflow blocks)
   are on `experimental`. Run only when those changes are in the build; report results separately.
-- **Conditional** — INC-020 (app update check) is planned. Include it only if the feature ships.
+- **Conditional** — INC-020 (app update check) is implemented on `experimental`. Run it with the
+  Experimental suites when the build includes it.
 - Platform column: **All** = macOS ARM64 and Windows x64 desktop, plus Linux where a daemon or SSH
   project is involved. Hato publishes no Linux desktop build, so Linux applies to `hatod` and SSH
   workspaces only.
@@ -143,7 +144,7 @@ record the result in the header of each file.
 | [062](SFT-062-persistence-and-scoped-settings.md) | Settings and scopes survive restart | All | Stable |
 | [063](SFT-063-performance-and-idle.md) | Responsiveness, idle usage, large lists | All | Stable |
 | [064](SFT-064-error-recovery-and-crash-logging.md) | Offline, errors, stale daemon, crash logs | All | Stable |
-| [065](SFT-065-app-update-check.md) | Update-available button in the rail | All | Conditional |
+| [065](SFT-065-app-update-check.md) | Update-available notice in the rail | macOS, Windows | Experimental |
 
 ## Coverage map
 

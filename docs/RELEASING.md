@@ -1,8 +1,25 @@
 # Signed releases
 
-Push `.github/workflows/release.yml` to the default branch, then select **Actions → Build signed release → Run workflow**. The workflow builds an Apple Silicon (`arm64`) DMG, static Linux `hatod` archives for x86_64 and aarch64, and SHA-256 checksums. Both Linux daemons are bundled in each Mac app for existing automatic SSH installation.
+Push `.github/workflows/release.yml` to the default branch, then select **Actions → Build signed release → Run workflow**. The workflow builds an Apple Silicon (`arm64`) DMG, a Windows x64 ZIP (`…-unsigned.zip` without a signing certificate), static Linux `hatod` archives for x86_64 and aarch64, and SHA-256 checksums. The Linux and Windows daemons are bundled in each Mac app for automatic SSH installation; a daemon must match the app's version and ABI exactly, so daemons are updated by updating the app, never fetched from the latest release.
 
 The optional version accepts `Beta-0.0.1`, `0.2.0`, or `0.2.0-beta.1`. Empty means the highest numeric version among repository tags and Cargo.toml, with its minor incremented and patch reset to zero (initially `0.2.0`). Prefixes/suffixes are ignored when calculating that maximum. Existing tags are rejected. Runs are serialized. The version is recorded by a GitHub release tag after all builds succeed; failures consume no version. Cargo and Apple bundle metadata receive the numeric portion, while asset names and tags preserve the entered label. Labels containing a prefix/suffix other than `v` produce GitHub prereleases. Version changes apply only in CI, without committing changes to the branch.
+
+## In-app update check
+
+The `app-updates` service reads `https://api.github.com/repos/ftpud/Hato/releases` (public,
+unauthenticated, conditional on the cached ETag) and shows **Update available** in the left rail when
+a newer release has a desktop asset for the running OS/CPU. The button opens the release page; it
+does not download or install. Keep these conventions so the check keeps working:
+
+- Desktop asset names: `Hato-<label>-macos-arm64.dmg` and `Hato-<label>-windows-x86_64.zip` (or
+  `…-unsigned.zip`). `hatod-*` archives never count as desktop builds. Linux has no desktop asset,
+  so Linux users are never offered one.
+- Every `cargo build` in the workflow must run with `RELEASE_VERSION` set: the binary compiles it in
+  as `env.info().appReleaseLabel`, so the app knows it is `0.8.0-EXPERIMENTAL` and not just `0.8.0`.
+  Source/dev builds report no label and are compared by their numeric version as stable builds.
+- Prerelease labels are hidden unless the user opts in (Settings → Workspace → App updates) or runs
+  a prerelease. A final release outranks its prereleases; two prereleases of one version are
+  ordered by publish date, so the suffix text does not matter.
 
 ## Self-hosted Mac runner
 

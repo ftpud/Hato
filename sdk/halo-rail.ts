@@ -27,6 +27,7 @@ export const haloIcons = {
   chat: svg(`<path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5z"/>`),
   history: svg(`<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4.5v4h4M12 8v4.5l3 2"/>`),
   branch: svg(`<circle cx="6" cy="5.5" r="2"/><circle cx="6" cy="18.5" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7.5v9M18 10c0 4-6 3.5-11 7"/>`),
+  update: svg(`<circle cx="12" cy="12" r="8.5"/><path d="M12 16.5v-9M8.5 11 12 7.5l3.5 3.5"/>`),
   folder: svg(`<path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>`),
 };
 
@@ -89,6 +90,9 @@ export interface HaloSection {
 }
 /** One provider's plan usage: up to two windows (5-hour and weekly), drawn as a double bar / double ring. */
 export interface HaloUsage { id: string; name: string; windows: { label: string; usedPercent: number }[]; tooltip: string; loading?: boolean }
+/** A pinned call to action above the account (e.g. "Update available"): a tile with a dot when
+ *  collapsed, a labelled row when expanded. Content and action are module data. */
+export interface HaloNotice { key: string; label: string; detail?: string; iconSvg: string; action: string; value?: Json; tooltip: string }
 export interface HaloMenuItem { key: string; label: string; iconSvg: string; action: string; value?: Json; badge?: string }
 export interface HaloModel {
   side: "left" | "right";
@@ -105,6 +109,7 @@ export interface HaloModel {
   /** Native content pinned to the bottom band above the account (e.g. run controls). Shown in both
    *  widths; the embedded module adapts to the rail's published `<rail>.expanded` state. */
   dock?: UiNode;
+  notices?: HaloNotice[];
   account?: { initials: string; name: string; detail: string; badge?: number; open: boolean; menu: HaloMenuItem[]; status?: UiNode[]; darkMode: boolean };
   /** Appearance → Effects. The rail card is a large always-visible surface (default "reduced"). */
   effects?: SurfaceEffects;
@@ -355,6 +360,20 @@ function accountMenu(a: NonNullable<HaloModel["account"]>): UiNode {
   } as UiNode;
 }
 
+function noticeNode(m: HaloModel, n: HaloNotice): UiNode {
+  const dot = col("dot", [], { style: { position: "absolute", right: -2, top: -2, width: 7, height: 7, radius: 4, background: "primary", borderWidth: 1.5, borderColor: "panel", ...glow("glow", 7, 1) } });
+  const tile = row("tile", [icon("i", n.iconSvg, 15, "primary"), ...(m.expanded ? [] : [dot])], {
+    style: { position: "relative", width: 26, height: 26, radius: 8, justify: "center", noShrink: true, background: "raised", borderWidth: 1, borderColor: "border" } });
+  if (!m.expanded) return row(`notice:${n.key}`, [tile], { action: n.action, value: n.value ?? null, tooltip: n.tooltip, tooltipPlacement: tipSide(m),
+    presence: haloMotion.fade, hoverStyle: { background: "hover" }, style: { height: 34, radius: 9, justify: "center" } });
+  return row(`notice:${n.key}`, [
+    tile,
+    col("t", [text("l", n.label, { size: 12.5, weight: 500 }), ...(n.detail ? [text("d", n.detail, { size: 10.5, color: "faint", mono: true })] : [])], { grow: true, gap: 1, minWidth: 0 }),
+    col("dot", [], { style: { width: 6, height: 6, radius: 3, background: "primary", noShrink: true, ...glow("glow", 6, 1) } }),
+  ], { gap: 9, action: n.action, value: n.value ?? null, tooltip: n.tooltip, tooltipPlacement: tipSide(m), presence: haloMotion.fade,
+    hoverStyle: { background: "hover" }, style: { height: 40, radius: 10, paddingX: 8, ...glassWell } });
+}
+
 function footer(m: HaloModel): UiNode[] {
   const out: UiNode[] = [];
   if (!m.expanded && m.busy && m.side === "right") out.push(row("busy", [spinner("s", 14, "text")], { presence: haloMotion.fade, tooltip: `${m.busy} agent${m.busy === 1 ? "" : "s"} working`, tooltipPlacement: tipSide(m), style: { height: 28, justify: "center" } }));
@@ -415,6 +434,7 @@ export function haloRail(m: HaloModel): UiNode {
     // Collapsed: no full-width rule; the dock's own content is the visual unit.
     : col("dock", [m.dock], { align: "center", style: { paddingY: 4 } }));
   const usage = usageNode(m); if (usage) bottom.push(usage);
+  for (const n of m.notices || []) bottom.push(noticeNode(m, n));
   bottom.push(...footer(m));
   const card = col("halo-card", [
     col("top", top, { gap: 3, style: { paddingX: PAD, noShrink: true } }),

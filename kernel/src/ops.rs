@@ -105,6 +105,9 @@ pub fn host_sync(k: &Arc<Kernel>, gen: &Arc<Generation>, op: &str, args: Value) 
             // Capabilities modules test instead of the OS name (absent ones are unsupported here).
             "hostFeatures": host_features(),
             "appName": "hato",
+            // Numeric build version and, for release-workflow builds, the full release label.
+            "appVersion": env!("CARGO_PKG_VERSION"),
+            "appReleaseLabel": app_release_label(),
             // The running Hato binary (inside a daemon: the daemon's own copy, present while it runs).
             "executable": std::env::current_exe().ok().map(|p| p.to_string_lossy().into_owned()),
             "platform": std::env::consts::OS,
@@ -1555,6 +1558,16 @@ fn check_target(g: &ScopeGrant, req: &Value) -> HResult<()> {
     Ok(())
 }
 
+/// The full release label compiled in by the release workflow (`RELEASE_VERSION`), when it adds
+/// something to the numeric version; source and dev builds have none.
+fn app_release_label() -> Option<&'static str> {
+    release_label(option_env!("RELEASE_VERSION"))
+}
+
+fn release_label(raw: Option<&'static str>) -> Option<&'static str> {
+    raw.map(str::trim).filter(|label| !label.is_empty())
+}
+
 /// Host capabilities advertised in `env.info().hostFeatures`.
 fn host_features() -> Vec<&'static str> {
     let mut f = vec!["pty.spawn", "pty.shellCandidates"];
@@ -1866,7 +1879,18 @@ fn request_grant(k: &Arc<Kernel>, gen: &Arc<Generation>, args: &Value) -> HResul
 fn _assert_join(root: &str) -> HResult<String> { join_relative(root, ".") }
 
 #[cfg(test)]
+mod release_label_tests {
+    #[test]
+    fn release_label_ignores_blank_values() {
+        assert_eq!(super::release_label(None), None);
+        assert_eq!(super::release_label(Some("  ")), None);
+        assert_eq!(super::release_label(Some("0.8.0-EXPERIMENTAL\n")), Some("0.8.0-EXPERIMENTAL"));
+    }
+}
+
+#[cfg(test)]
 mod shell_candidate_tests {
+
     use super::*;
     #[test]
     fn first_installed_candidate_wins_and_input_is_validated() {

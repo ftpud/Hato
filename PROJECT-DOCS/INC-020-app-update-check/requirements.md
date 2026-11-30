@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Planned |
+| Status | In progress — implemented and unit tested; awaiting an app rebuild for the live checks |
 | Period | 2026-11-29 → |
 | Commits | — |
 | Tracking | Epic and backlog items not filed yet (GitHub CLI unavailable in this session); reserve label `INC-020` and fill this row when the epic is created. |
@@ -95,19 +95,23 @@ restart).
 
 ## Acceptance criteria
 
-- [ ] Unit tests: comparator handles all labels listed in FR-4, equal versions and malformed input;
+- [x] Unit tests: comparator handles all labels listed in FR-4, equal versions and malformed input;
       a final release outranks its prereleases, and same-version prereleases order by publish
       date (`0.8.0-EXPERIMENTAL` running → `0.8.0` offered).
-- [ ] Unit tests: platform selection for macOS ARM64, Windows x64, Linux (no desktop asset) and
+- [x] Unit tests: platform selection for macOS ARM64, Windows x64, Linux (no desktop asset) and
       unknown OS/arch.
-- [ ] With a stubbed releases feed older than the running version no rail item appears; with a newer
-      one the rail shows "Update available" with the correct version (snapshot or live check).
+- [x] With a stubbed releases feed older than the running version no rail item appears; with a newer
+      one the rail shows "Update available" with the correct version (service + rail render tests in
+      `Hato-plugins/tests/app-updates.test.mjs`; selection also checked against the live feed).
+      Still to confirm visually in a rebuilt app.
 - [ ] Clicking the rail item opens the matching release page in the system browser (manual check).
-- [ ] A manual re-check updates the rail state, and the last-check time survives an app restart.
-- [ ] Offline or failed check: no rail item, no error UI, failure recorded.
+- [ ] A manual re-check updates the rail state, and the last-check time survives an app restart
+      (persistence round trip unit tested; live restart check pending).
+- [x] Offline or failed check: no rail item, no error UI, failure recorded (unit tested, including
+      rate limit and 304).
 - [ ] Opt-out stops automatic checks; manual re-check still works.
 - [ ] In a rebuilt app `env.info()` reports `appVersion` / optional `appReleaseLabel`, and
       `sdk/types.ts` declares them; a release-workflow build on macOS and Windows reports its full
       label, a plain `cargo build` reports none.
-- [ ] `PLUGIN-DOCS/03-rails.md` and `docs/RELEASING.md` are updated, and
+- [x] `PLUGIN-DOCS/03-rails.md` and `docs/RELEASING.md` are updated, and
       [design.md](design.md#self-update-feasibility) records the self-update follow-up.

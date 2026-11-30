@@ -14,6 +14,7 @@
 //   acp.limits                      Claude/Codex plan usage
 //   ai-sessions.busy, persistent-agents.busy   workspaceId → working agents
 //   workspace-layout.appearance / moduleUpdates
+//   app-updates.status              { available, version, url } → "Update available" notice (left rail)
 import type { AppModule, ModuleContext, UiColor, UiNode } from "./types";
 import type { AcpSubagent, FinishedSubagents } from "./acp-subagents";
 import type { WorkflowActiveRun } from "./workflows";
@@ -78,6 +79,7 @@ export function activitySidebar(id: string, side: "left" | "right"): AppModule {
   let chatProgress: Record<string, any> | null = null;
   let chats: any = null;
   let updates = 0;
+  let appUpdate: { version: string; prerelease: boolean } | null = null;
   let error: string | null = null;
   const busyCount = () => sum(busyAi) + sum(busyAgents);
   const publishWidth = (ctx: ModuleContext) => { ctx.state.set(`${id}.preferredWidth`, haloSlotWidth(side, expanded)); ctx.state.set(`${id}.expanded`, expanded); };
@@ -361,6 +363,8 @@ export function activitySidebar(id: string, side: "left" | "right"): AppModule {
         header: { title: ws?.name || "Hato", subtitle: ws ? undefined : "Select a project", logo: true,
           embed: enabled("git-branch") && ws ? { type: "slot", key: "git-branch", module: "git-branch", height: 28 } as UiNode : undefined },
         search: { placeholder: "Search…", query },
+        notices: appUpdate ? [{ key: "app-update", label: "Update available", detail: appUpdate.version, iconSvg: haloIcons.update, action: "open", value: "appUpdate",
+          tooltip: `Hato ${appUpdate.version}${appUpdate.prerelease ? " (prerelease)" : ""} is available · Open the release page` }] : undefined,
         account: {
           initials: initialsOf(machine), name: machine, detail: error || (updates ? `${updates} module update${updates === 1 ? "" : "s"}` : ws ? (ws.location === "local" ? "Local workspace" : ws.machineId) : "Hato"),
           badge: updates || undefined, open: accountOpen, darkMode: colorMode !== "light",
@@ -421,6 +425,7 @@ export function activitySidebar(id: string, side: "left" | "right"): AppModule {
       if (typeof s === "function") stops.push(s);
       watch(ctx, "workspace-layout.appearance", v => { theme = typeof v?.theme === "string" ? v.theme : "ember"; colorMode = typeof v?.mode === "string" ? v.mode : "system"; effects = surfaceEffectsOf(v?.effects); });
       watch(ctx, "workspace-layout.moduleUpdates", v => { updates = Number(v) > 0 ? Number(v) : 0; });
+      if (side === "left") watch(ctx, "app-updates.status", v => { appUpdate = v?.available === true && typeof v.version === "string" ? { version: v.version, prerelease: v.prerelease === true } : null; });
       watch(ctx, "workspace.selected", v => { ws = v; });
       watch(ctx, "acp.limits", v => { limits = v; });
       watch(ctx, "ai-sessions.busy", v => { busyAi = v; });

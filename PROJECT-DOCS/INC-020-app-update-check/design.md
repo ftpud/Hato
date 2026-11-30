@@ -144,11 +144,16 @@ channel: the service emits state; the rail watches it.
 
 ## Rail integration
 
-- Add an "update" icon to `haloIcons` in `sdk/halo-rail.ts` (or reuse `refresh` from
-  `sdk/ui-icons.ts`) and an item in `sdk/activity-sidebar.ts` fed by a watch on `appUpdates.status`.
-- Rails hold no call grants. Route the item's action through the existing `<rail>.<name>` event path
-  (`activity-sidebar.request()` → `workspace-layout.openFromRail`) to the `app-updates` module,
-  which calls `ctx.host.ui.openUrl(url)`.
+- `haloIcons.update` and a reusable `HaloModel.notices` entry (`HaloNotice` in `sdk/halo-rail.ts`)
+  pinned above the account: an icon tile with a dot and tooltip when collapsed, a labelled row with
+  the version when expanded. `sdk/activity-sidebar.ts` fills it from `app-updates.status` on the
+  left rail only. A notice rather than a panel button, because it is not a panel and should stay
+  visible in both widths.
+- Rails hold no call grants. The notice emits `left-sidebar.open` with target `appUpdate`;
+  `workspace-layout.openFromRail` calls `app-updates.openRelease`, which calls
+  `ctx.host.ui.openUrl(url)`. This adds `app-updates` to `workspace-layout`'s compiled call grant,
+  and the new module's own grant (`net.fetch`, `ui.openUrl`, calls `persistence`) — both in
+  `grants/first-party.json`, so they ship with the same rebuild as the version fields.
 - Label it "Update available" (not "N module updates") and keep the existing Modules modal note
   about local module builds accurate.
 - SDK helpers are bundled into their consumers, so rebuild and reload `left-sidebar`, `sidebar` and

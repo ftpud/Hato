@@ -123,6 +123,27 @@ for (const rail of ["left-sidebar", "sidebar"])
 
 Clicking the button itself toggles the panel's visibility. You don't need code for that.
 
+## Notices above the account
+
+The left rail can pin a call to action above the account, such as **Update available**. A notice is
+data in the rail model (`HaloModel.notices`, `HaloNotice` in `sdk/halo-rail.ts`): a label, an
+optional detail line, an icon, a tooltip and an action. Collapsed it is an icon tile with an orange
+dot and the tooltip; expanded it is a labelled row.
+
+The app update notice is fed by the `app-updates` service, which publishes `app-updates.status`:
+
+| Field | Meaning |
+|---|---|
+| `available` | a newer desktop build for this OS/CPU exists; the notice shows only when true |
+| `version`, `url`, `prerelease` | the offered release label, its GitHub release page, and its channel |
+| `running`, `checkedAt`, `checking` | the running label, last successful check (ms) and an in-flight flag |
+| `reason`, `error` | why no update applies (e.g. Linux) and the last failure, for diagnostics only |
+
+Rails hold no call grants, so clicking the notice emits `left-sidebar.open` with target
+`appUpdate`; `workspace-layout` routes it to `app-updates.openRelease`, which opens the release page
+in the system browser. It does not download or install anything. This is separate from
+`workspace-layout.moduleUpdates`, the count of local module builds shown on **Modules**.
+
 ## Checklist
 
 - [ ] `contributes.panels[]` has a stable `id` and an `activity.side`

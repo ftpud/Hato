@@ -5,6 +5,9 @@ use std::{env, fs, path::PathBuf, process::Command};
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=assets/hato.ico");
+    // The release workflow exports the full release label (`0.8.0-EXPERIMENTAL`); `env.info()`
+    // reports it as `appReleaseLabel`, so a cached build must not keep a stale label.
+    println!("cargo:rerun-if-env-changed=RELEASE_VERSION");
     let cfg = |name: &str| env::var(name).unwrap_or_default();
     if cfg("CARGO_CFG_TARGET_OS") != "windows" || env::var_os("CARGO_FEATURE_GUI").is_none() {
         return;
