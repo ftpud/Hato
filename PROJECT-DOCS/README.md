@@ -121,6 +121,7 @@ workflows run in a workspace daemon (`hatod`), so they keep going when the deskt
 | [INC-019](INC-019-workflow-plugin-blocks/requirements.md) | Plugin-defined workflow blocks | 11-29 | Delivered · epic [#28](https://github.com/ftpud/Hato/issues/28) |
 | [INC-020](INC-020-app-update-check/requirements.md) | App update check and rail notification | 11-29 → | In progress |
 | [INC-021](INC-021-cloud-remote-control/requirements.md) | Cloud remote control host boundary | 11-30 → | In progress |
+| [INC-022](INC-022-agent-runnable-sft/requirements.md) | Agent-runnable SFT acceptance suite | 11-30 → | In progress |
 
 ## Maintaining these docs
 

@@ -14,7 +14,11 @@
     "plugins:lock": "node tools/lock-plugins.mjs",
     "plugins:setup": "node tools/setup-plugins.mjs",
     "ui:screenshot": "python3 tools/hato-screenshot.py",
-    "test:tools": "python3 -m unittest discover -s tests/tools -p 'test_*.py'"
+    "test:tools": "python3 -m unittest discover -s tests/tools -p 'test_*.py'",
+    "sft": "node tools/sft/sft.mjs run",
+    "sft:list": "node tools/sft/sft.mjs list",
+    "sft:lint": "node tools/sft/sft.mjs lint",
+    "sft:probe": "node tools/sft/sft.mjs probe"
   },
   "devDependencies": {
     "esbuild": "0.24.2",

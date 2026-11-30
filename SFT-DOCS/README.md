@@ -39,6 +39,38 @@ record the result in the header of each file.
 - Use a fresh test data directory when you need to repeat first-run behavior.
 - Screenshots or short recordings are useful evidence for UI and motion tests.
 
+## Automated runs (agents and CI)
+
+Steps can be run by AI agents and CI instead of by hand ([INC-022](../PROJECT-DOCS/INC-022-agent-runnable-sft/requirements.md)).
+Each annotated step names its **tier** in an HTML comment that does not show when the Markdown is rendered:
+
+| Tier | Who runs it | How |
+| --- | --- | --- |
+| `headless` | `npm run sft` | `tests/sft/SFT-NNN.js` drives the real kernel and modules without a window, through the UI trees and actions |
+| `live` | an agent with the GUI automation tier (planned) | needs native pointer, motion, OS windows or on-screen rendering |
+| `manual` | a person | real accounts, hardware, signatures or subjective judgement |
+
+```md
+<!-- sft needs: fixture:repo, fixture:remote -->      once per file, after the header table
+3. **Do:** …
+   **Expect:** …
+   <!-- sft s3: headless -->                          one per step; live/manual add "— reason"
+```
+
+```sh
+cargo build && npm run modules:build     # the runner uses target/debug/hato and the built modules
+npm run sft:list                         # coverage of every SFT by tier
+npm run sft:lint                         # annotations ↔ drivers agree
+npm run sft -- 016 020                   # run; also ranges (020-023) and --step s2,s5
+npm run sft:probe -- --modules git-panel # outline a module's UI tree, for writing drivers
+```
+
+Results go to `sft-results/<label>/`: `SFT-NNN.json` (each step's status, checks and evidence),
+`SFT-NNN.log` and `summary.md`, which lists the live and manual steps still to do. A
+headless pass counts as the recorded result for that step. Fill in the file header only for steps
+that a person ran. Needs beyond fixtures (`sshd`, `acp:claude`, `network`, …) are skipped unless
+they are declared available in `HATO_SFT_HAVE`, for example `HATO_SFT_HAVE=network,acp:claude`.
+
 ## Index
 
 ### A. Foundation and shell

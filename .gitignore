@@ -10,3 +10,4 @@
 /Hato-plugins/
 __pycache__/
 *.pyc
+/sft-results
