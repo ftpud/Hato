@@ -2,9 +2,9 @@
 
 | | |
 | --- | --- |
-| Status | In progress — phase 1 (headless tier) piloted on SFT-008, SFT-016, SFT-020; not committed |
+| Status | In progress — phase 1 (headless tier) piloted on SFT-008, SFT-016, SFT-020 |
 | Period | 2026-11-30 → |
-| Commits | — |
+| Commits | `76479be` runner, skill, pilot drivers (SFT-008, SFT-016, SFT-020) |
 | Tracking | Epic and backlog items not filed yet; reserve label `INC-022`. |
 | Related docs | `SFT-DOCS/README.md` (Automated runs), `.agents/skills/hato-sft/SKILL.md`, `docs/TESTING.md`, `kernel/src/headless.rs` |
 
