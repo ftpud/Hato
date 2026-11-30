@@ -2,6 +2,7 @@
 use super::*;
 use crate::bridge::UiBridge;
 use crate::config::Config;
+use crate::host::cloud::browser::BrowserStore;
 use crate::host::pty::{self, PtySession, PtySpec};
 use crate::kernel::Kernel;
 use crate::util::{now_ms, HostError};
@@ -82,6 +83,7 @@ pub struct Daemon {
     started: Instant,
     /// Process groups of running `exec`/`pty.exec` programs by pid (killed when the daemon exits).
     ephemeral: Mutex<HashMap<u32, Group>>,
+    browsers: BrowserStore,
 }
 
 fn valid_key(k: &str) -> bool {
@@ -193,6 +195,7 @@ pub fn serve(home: &Path, idle_secs: u64) -> anyhow::Result<()> {
         last_activity: Mutex::new(Instant::now()),
         started: Instant::now(),
         ephemeral: Mutex::new(Default::default()),
+        browsers: BrowserStore::new(home)?,
     });
     #[cfg(unix)]
     {
@@ -393,12 +396,83 @@ impl Daemon {
             "plugins.push" => self.push_plugin(args),
             "plugins.disable" => self.kernel.disable_plugin(None, s("id")?, true),
             "plugins.enable" => self.kernel.enable_plugin(None, s("id")?),
+            "cloud.browser.authorize" => {
+                let key = crate::host::cloud::browser::parse_key(s("publicKey")?)?;
+                Ok(self.browsers.authorization(&key))
+            }
+            "cloud.browser.pending" => Ok(self.browsers.stage(args)?),
+            "cloud.browser.approve" => Ok(self.browsers.approve(args)?),
+            "cloud.browser.list" => Ok(self.browsers.list()?),
+            "cloud.browser.revoke" => Ok(self.browsers.revoke(args)?),
+            "cloud.browser.setting" => {
+                if args.get("allowApprovalsFromWeb").is_some() {
+                    Ok(self.browsers.set_setting(args)?)
+                } else if args.as_object().is_some_and(|args| args.is_empty()) {
+                    Ok(json!({"allowApprovalsFromWeb":self.browsers.setting()}))
+                } else {
+                    Err(HostError::invalid("allowApprovalsFromWeb must be a boolean"))
+                }
+            }
+            "cloud.browser.audit" => {
+                let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(50).clamp(1, 200) as usize;
+                Ok(self.browsers.audit(limit)?)
+            }
+            "cloud.browser.check" => {
+                let keys = args.get("keys").and_then(Value::as_array).ok_or_else(|| HostError::invalid("missing keys"))?;
+                let keys = keys.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>();
+                Ok(self.browsers.check(&keys)?)
+            }
+            "cloud.browser.record" => {
+                let fingerprint = s("deviceFingerprint")?;
+                if fingerprint.len() != 64 || !fingerprint.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                    return Err(HostError::invalid("invalid device fingerprint"));
+                }
+                self.browsers.record(fingerprint, s("method")?, s("outcome")?, None)?;
+                Ok(json!({"ok":true}))
+            }
+            "cloud.control" => self.cloud_control(args),
             "modules.call" => {
                 let timeout = args.get("timeoutMs").and_then(|t| t.as_u64()).unwrap_or(30_000).clamp(100, 30 * 60 * 1000);
                 self.kernel.router.invoke_blocking(s("target")?, json!({"kind": "call", "method": s("method")?, "args": args.get("args").cloned().unwrap_or(Value::Null), "caller": "daemon-client"}), Duration::from_millis(timeout))
             }
             _ => Err(HostError::invalid(format!("unknown daemon op '{op}'"))),
         }
+    }
+
+    fn cloud_control(&self, args: &Value) -> Result<Value, HostError> {
+        let text = |key: &str| args.get(key).and_then(Value::as_str).ok_or_else(|| HostError::invalid(format!("missing {key}")));
+        let key = crate::host::cloud::browser::parse_key(text("publicKey")?)?;
+        if !self.browsers.is_approved(&key) {
+            return Err(HostError::denied("browser key is not approved"));
+        }
+        let method = text("method")?;
+        if method == "host.info" {
+            return Err(HostError::denied("host.info is served by the connector"));
+        }
+        let params = args.get("params").ok_or_else(|| HostError::invalid("missing params"))?;
+        crate::host::cloud::restricted::validate_control(
+            method,
+            params,
+            self.browsers.setting(),
+        )
+        .map_err(|deny| match deny {
+            crate::host::cloud::restricted::ControlDeny::Invalid(message) => {
+                HostError::invalid(message)
+            }
+            crate::host::cloud::restricted::ControlDeny::ApprovalsDisabled => {
+                HostError::denied("web approvals are disabled on this host")
+            }
+        })?;
+        let fingerprint = crate::util::sha256_hex(
+            &hex::decode(&key).map_err(|error| HostError::invalid(format!("invalid browser key: {error}")))?,
+        );
+        let mut module_args = params.clone();
+        module_args["deviceFingerprint"] = json!(fingerprint);
+        self.kernel.router.invoke_blocking(
+            "cloud-control",
+            json!({"kind":"call","method":method,"args":module_args,"caller":"cloud.browser"}),
+            Duration::from_secs(10),
+        )
     }
 
     /// Install or update a plugin sent by the desktop. The desktop already obtained the user's

@@ -1,15 +1,23 @@
 use super::wire::{Frame, CHUNK, DATA, WINDOW};
-use super::Config;
-use anyhow::{anyhow, bail, Result};
+use super::{restricted, Config};
+use anyhow::{anyhow, bail, Context as AnyhowContext, Result};
 use parking_lot::Mutex;
 use snow::TransportState;
 use std::io;
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream, ReadBuf};
+use serde_json::{json, Value};
 use tokio::sync::{mpsc, Semaphore};
 use tokio_tungstenite::tungstenite::Bytes;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PeerKind {
+    Desktop,
+    Browser,
+}
 
 pub struct Channel {
     pub(super) pipe: DuplexStream,
@@ -105,7 +113,7 @@ impl Tunnel {
         &mut self,
         config: &Arc<Config>,
         initiator: bool,
-    ) -> Result<TransportState> {
+    ) -> Result<(TransportState, Vec<u8>, PeerKind)> {
         let mut state = config.keys.handshake(initiator)?;
         if initiator {
             self.write_handshake(&mut state).await?;
@@ -113,17 +121,178 @@ impl Tunnel {
             if state.get_remote_static() != config.keys.peer() {
                 bail!("Noise host key does not match the configured pin");
             }
+            let peer = state
+                .get_remote_static()
+                .ok_or_else(|| anyhow!("Noise host key missing"))?
+                .to_vec();
+            Ok((state.into_transport_mode()?, peer, PeerKind::Desktop))
         } else {
             self.read_handshake(&mut state).await?;
             let peer = state
                 .get_remote_static()
-                .ok_or_else(|| anyhow!("Noise desktop key missing"))?;
-            if !config.authorize_desktop(peer).await? {
-                bail!("Noise desktop key is not authorized");
+                .ok_or_else(|| anyhow!("Noise peer key missing"))?
+                .to_vec();
+            // Browser approval wins if a key is ever present in both sets: it must not inherit
+            // the raw daemon bridge. A pinned desktop key needs no daemon round trip.
+            let kind = if config.keys.peer() == Some(peer.as_slice()) {
+                PeerKind::Desktop
+            } else {
+                match config.authorize_browser(&peer).await? {
+                    super::BrowserAuthorization::Approved => PeerKind::Browser,
+                    super::BrowserAuthorization::Revoked => {
+                        bail!("Noise browser key has been revoked")
+                    }
+                    super::BrowserAuthorization::Unknown => {
+                        if config.authorize_desktop(&peer).await? {
+                            PeerKind::Desktop
+                        } else {
+                            bail!("Noise peer key is not authorized")
+                        }
+                    }
+                }
+            };
+            if kind == PeerKind::Browser {
+                // Register before the responder handshake lets the client use the channel.
+                self.commands
+                    .send(super::Command::Authenticated(self.id, hex::encode(&peer)))
+                    .await?;
             }
             self.write_handshake(&mut state).await?;
+            Ok((state.into_transport_mode()?, peer, kind))
         }
-        Ok(state.into_transport_mode()?)
+    }
+
+    pub(super) async fn read_record(&mut self, state: &mut TransportState) -> Result<Option<Vec<u8>>> {
+        let bytes = self
+            .inbox
+            .recv()
+            .await
+            .ok_or_else(|| anyhow!("Cloud channel closed before authenticated EOF"))?;
+        let mut plain = vec![0; super::wire::MAX_DATA];
+        let len = state.read_message(&bytes, &mut plain)?;
+        match &plain[..len] {
+            [0] => {
+                self.send(super::wire::CREDIT, Bytes::from_static(&[1])).await?;
+                Ok(None)
+            }
+            [1, data @ ..] if !data.is_empty() => {
+                self.send(super::wire::CREDIT, Bytes::from_static(&[1])).await?;
+                Ok(Some(data.to_vec()))
+            }
+            _ => bail!("invalid encrypted Cloud record"),
+        }
+    }
+
+    pub(super) async fn read_line(
+        &mut self,
+        state: &mut TransportState,
+        limit: usize,
+    ) -> Result<Option<(Vec<u8>, Vec<u8>)>> {
+        let mut line = Vec::new();
+        while let Some(mut record) = self.read_record(state).await? {
+            line.append(&mut record);
+            if line.len() > limit {
+                bail!("Cloud request exceeds the size limit");
+            }
+            if let Some(newline) = line.iter().position(|byte| *byte == b'\n') {
+                let remainder = line.split_off(newline + 1);
+                line.truncate(newline);
+                return Ok(Some((line, remainder)));
+            }
+        }
+        if line.is_empty() {
+            Ok(None)
+        } else {
+            bail!("Cloud request has no newline")
+        }
+    }
+
+    pub(super) async fn write_record(
+        &mut self,
+        state: &mut TransportState,
+        plaintext: &[u8],
+        eof: bool,
+    ) -> Result<()> {
+        for chunk in plaintext.chunks(CHUNK) {
+            self.write_single_record(state, chunk, false).await?;
+        }
+        if eof {
+            self.write_single_record(state, &[], true).await?;
+        }
+        Ok(())
+    }
+
+    async fn write_single_record(
+        &mut self,
+        state: &mut TransportState,
+        plaintext: &[u8],
+        eof: bool,
+    ) -> Result<()> {
+        let mut plain = Vec::with_capacity(plaintext.len() + 1);
+        plain.push(u8::from(!eof));
+        plain.extend_from_slice(plaintext);
+        let mut cipher = vec![0; super::wire::MAX_DATA];
+        let len = state.write_message(&plain, &mut cipher)?;
+        self.credit.acquire().await?.forget();
+        self.send(DATA, Bytes::copy_from_slice(&cipher[..len])).await
+    }
+
+    /// Incoming desktop channels are the normal remote-daemon path. Only the host-owned browser
+    /// management namespace is intercepted; every other line is bridged unchanged.
+    pub(super) async fn serve_incoming_desktop(
+        &mut self,
+        mut state: TransportState,
+        peer: &[u8],
+        home: PathBuf,
+    ) -> Result<()> {
+        let line = self
+            .read_line(&mut state, crate::daemon::MAX_FRAME)
+            .await?;
+        let Some((line, remainder)) = line else {
+            bail!("desktop closed before sending a request");
+        };
+        let request: Value = serde_json::from_slice(&line).unwrap_or(Value::Null);
+        let op = request.get("op").and_then(Value::as_str).unwrap_or("");
+        if restricted::is_desktop_op(op) {
+            if !remainder.is_empty() {
+                bail!("multiple requests on one Cloud channel");
+            }
+            let fingerprint = crate::util::sha256_hex(peer);
+            let result = restricted::desktop_request(
+                &home,
+                op,
+                request.get("args").cloned().unwrap_or_else(|| json!({})),
+                &fingerprint,
+            );
+            let output = match result {
+                Ok(value) => json!({"ok":true,"value":value}),
+                Err(error) => json!({"ok":false,"error":{"code":"EREQUEST","message":format!("{error:#}")}}),
+            };
+            let mut bytes = serde_json::to_vec(&output)?;
+            bytes.push(b'\n');
+            self.write_record(&mut state, &bytes, true).await?;
+            return Ok(());
+        }
+        #[cfg(unix)]
+        {
+            let path = crate::daemon::socket_path(&home);
+            let parent = path.parent().context("missing daemon socket directory")?;
+            crate::daemon::secure_socket_dir(parent, false)?;
+            let mut socket = tokio::net::UnixStream::connect(path).await?;
+            if socket.peer_cred()?.uid() != unsafe { libc::geteuid() } {
+                bail!("daemon socket belongs to another user");
+            }
+            let mut bytes = line;
+            bytes.push(b'\n');
+            bytes.extend(remainder);
+            socket.write_all(&bytes).await?;
+            self.bridge(&mut socket, state).await
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (state, home);
+            bail!("the daemon connector requires Unix")
+        }
     }
 
     pub async fn bridge<T: AsyncRead + AsyncWrite + Unpin>(

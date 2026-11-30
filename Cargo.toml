@@ -118,6 +118,10 @@ name = "cloud_relay"
 path = "kernel/tests/cloud_relay.rs"
 
 [[test]]
+name = "cloud_browser"
+path = "kernel/tests/cloud_browser.rs"
+
+[[test]]
 name = "windows_daemon"
 path = "kernel/tests/windows_daemon.rs"
 

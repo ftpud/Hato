@@ -2,11 +2,13 @@
 pub mod account;
 #[cfg(unix)]
 mod activity;
+pub(crate) mod browser;
 mod channel;
 mod enrol;
 mod noise;
 mod program;
 mod process;
+pub(crate) mod restricted;
 pub use process::CloudChild;
 #[cfg(unix)]
 mod supervise;
@@ -22,6 +24,7 @@ use crate::util::{HResult, HostError};
 use parking_lot::Mutex;
 pub use program::Program;
 use serde::Deserialize;
+use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -67,6 +70,13 @@ struct ConfigFile {
     relay_ca_der: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BrowserAuthorization {
+    Approved,
+    Revoked,
+    Unknown,
+}
+
 pub struct Config {
     relay: String,
     host_id: String,
@@ -74,6 +84,8 @@ pub struct Config {
     keys: Keys,
     server: Option<String>,
     tls: Option<Arc<rustls::ClientConfig>>,
+    /// Daemon home used for host-side browser authorization. Client connections leave this unset.
+    host_home: Option<PathBuf>,
     /// Desktop keys the Cloud recently confirmed for this host's owner. Revocation is enforced at
     /// the relay (revoked devices can't connect and their live channels are closed), so a short
     /// cache only avoids one HTTP round trip per channel during bursts.
@@ -177,8 +189,14 @@ impl Config {
             keys,
             server,
             tls,
+            host_home: None,
             trusted: Mutex::new(HashMap::new()),
         })
+    }
+
+    fn for_host(mut self, home: &Path) -> Self {
+        self.host_home = Some(home.to_path_buf());
+        self
     }
 
     pub fn label(&self) -> String {
@@ -225,6 +243,39 @@ impl Config {
         }
         Ok(trusted)
     }
+
+    async fn authorize_browser(
+        self: &Arc<Self>,
+        peer: &[u8],
+    ) -> Result<BrowserAuthorization> {
+        let home = self
+            .host_home
+            .clone()
+            .context("missing daemon home for browser authorization")?;
+        let key = hex::encode(peer);
+        tokio::task::spawn_blocking(move || {
+            let reply = crate::daemon::client::request(
+                &home,
+                &serde_json::json!({ "op": "cloud.browser.authorize", "args": { "publicKey": key } }),
+            )?;
+            let authorized = reply
+                .get("authorized")
+                .and_then(serde_json::Value::as_bool)
+                .context("invalid browser authorization response")?;
+            let revoked = reply
+                .get("revoked")
+                .and_then(serde_json::Value::as_bool)
+                .context("invalid browser revocation response")?;
+            Ok(if authorized {
+                BrowserAuthorization::Approved
+            } else if revoked {
+                BrowserAuthorization::Revoked
+            } else {
+                BrowserAuthorization::Unknown
+            })
+        })
+        .await?
+    }
 }
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -235,6 +286,8 @@ enum Command {
     Open(Kind, OpenReply),
     Frame(Frame),
     Done(u32, u8),
+    Authenticated(u32, String),
+    CheckBrowsers,
 }
 
 struct Active {
@@ -242,6 +295,7 @@ struct Active {
     credit: Arc<Semaphore>,
     task: JoinHandle<()>,
     failure: Arc<Mutex<Option<&'static str>>>,
+    browser: Option<String>,
     done: bool,
 }
 
@@ -265,6 +319,7 @@ struct Session {
     /// Desktop opens waiting for a free slot. The relay allows MAX_CHANNELS per host, so bursts
     /// (Git, file watchers, terminals, polling) queue here instead of failing mid-handshake.
     waiting: std::collections::VecDeque<(Kind, OpenReply)>,
+    browser_limits: Arc<restricted::BrowserLimits>,
 }
 
 impl Session {
@@ -277,13 +332,13 @@ impl Session {
             }
             self.next_id += 1;
             let id = self.next_id;
-            self.start(id, Some(reply))?;
+            self.start(id, kind, Some(reply))?;
             send(socket, Frame::control(OPEN, id, kind as u8).message()).await?;
         }
         Ok(())
     }
 
-    fn start(&mut self, id: u32, reply: Option<OpenReply>) -> Result<()> {
+    fn start(&mut self, id: u32, kind: Kind, reply: Option<OpenReply>) -> Result<()> {
         let (tx, inbox) = channel::inbox();
         let credit = Arc::new(Semaphore::new(WINDOW));
         let commands = self
@@ -297,20 +352,24 @@ impl Session {
             commands: commands.clone(),
         };
         let config = self.config.clone();
-        let path = self.path.clone();
+        let home = config.host_home.clone();
+        let limits = self.browser_limits.clone();
         let failure = Arc::new(Mutex::new(None));
-        let report = failure.clone();
+        let task_failure = failure.clone();
         let task = tokio::spawn(async move {
             let result = async {
-                let noise =
+                let (mut noise, peer, peer_kind) =
                     timeout(DEADLINE, tunnel.authenticate(&config, reply.is_some())).await??;
                 if let Some(reply) = reply {
+                    if peer_kind != channel::PeerKind::Desktop {
+                        bail!("browser keys cannot open desktop channels");
+                    }
                     let (pipe, mut bridge) = tokio::io::duplex(wire::CHUNK);
                     let (lifetime, dropped) = oneshot::channel();
                     reply
                         .send(Ok(Channel {
                             pipe,
-                            failure: report.clone(),
+                            failure: task_failure.clone(),
                             _lifetime: lifetime,
                         }))
                         .map_err(|_| anyhow!("Cloud channel caller cancelled"))?;
@@ -319,27 +378,31 @@ impl Session {
                         _ = dropped => Err(anyhow!("Cloud channel released")),
                     };
                     if result.is_err() {
-                        *report.lock() = Some("Cloud channel interrupted");
+                        *task_failure.lock() = Some("Cloud channel interrupted");
                     }
                     result
                 } else {
-                    #[cfg(unix)]
-                    {
-                        let path = path.ok_or_else(|| anyhow!("missing daemon socket path"))?;
-                        let parent = path
-                            .parent()
-                            .ok_or_else(|| anyhow!("missing daemon socket directory"))?;
-                        crate::daemon::secure_socket_dir(parent, false)?;
-                        let mut socket = tokio::net::UnixStream::connect(path).await?;
-                        if socket.peer_cred()?.uid() != unsafe { libc::geteuid() } {
-                            bail!("daemon socket belongs to another user");
+                    match peer_kind {
+                        channel::PeerKind::Desktop => {
+                            let home = home.ok_or_else(|| anyhow!("missing daemon home"))?;
+                            tunnel
+                                .serve_incoming_desktop(noise, &peer, home)
+                                .await
                         }
-                        tunnel.bridge(&mut socket, noise).await
-                    }
-                    #[cfg(not(unix))]
-                    {
-                        let _ = path;
-                        bail!("the daemon connector requires Unix");
+                        channel::PeerKind::Browser => {
+                            if !matches!(kind, Kind::Control) {
+                                bail!("browser channels only allow control requests");
+                            }
+                            let home = home.ok_or_else(|| anyhow!("missing daemon home"))?;
+                            restricted::serve_browser(
+                                &mut tunnel,
+                                &mut noise,
+                                home,
+                                hex::encode(&peer),
+                                limits,
+                            )
+                            .await
+                        }
                     }
                 }
             }
@@ -354,6 +417,7 @@ impl Session {
                 credit,
                 task,
                 failure,
+                browser: None,
                 done: false,
             },
         );
@@ -387,7 +451,61 @@ impl Session {
                 }
                 self.drain(socket).await
             }
+            Command::Authenticated(id, key) => {
+                if let Some(active) = self.channels.get_mut(&id) {
+                    active.browser = Some(key);
+                }
+                Ok(())
+            }
+            Command::CheckBrowsers => self.check_browsers(socket).await,
         }
+    }
+
+    async fn check_browsers(&mut self, socket: &mut Socket) -> Result<()> {
+        let keys = self
+            .channels
+            .values()
+            .filter_map(|active| active.browser.clone())
+            .collect::<Vec<_>>();
+        if keys.is_empty() {
+            return Ok(());
+        }
+        let Some(home) = self.config.host_home.clone() else {
+            return Ok(());
+        };
+        let request_keys = keys.clone();
+        let check = timeout(Duration::from_secs(1), async move {
+            tokio::task::spawn_blocking(move || {
+                crate::daemon::client::request(
+                    &home,
+                    &serde_json::json!({ "op": "cloud.browser.check", "args": { "keys": request_keys } }),
+                )
+            })
+            .await?
+        })
+        .await;
+        let Ok(Ok(check)) = check else {
+            return Ok(());
+        };
+        let authorized = check["authorized"].as_array().cloned().unwrap_or_default();
+        let revoked = keys
+            .iter()
+            .filter(|key| !authorized.iter().any(|entry| entry.as_str() == Some(key.as_str())))
+            .cloned()
+            .collect::<Vec<_>>();
+        for key in revoked {
+            let ids = self
+                .channels
+                .iter()
+                .filter(|(_, active)| active.browser.as_deref() == Some(key.as_str()))
+                .map(|(id, _)| *id)
+                .collect::<Vec<_>>();
+            for id in ids {
+                self.channels.remove(&id);
+                send(socket, Frame::control(CLOSE, id, 3).message()).await?;
+            }
+        }
+        self.drain(socket).await
     }
 
     async fn receive(&mut self, socket: &mut Socket, frame: Frame) -> Result<()> {
@@ -401,13 +519,19 @@ impl Session {
                 bail!("invalid relay open frame");
             }
             self.next_id = id;
+            let kind = match frame.payload[0] {
+                1 => Kind::Control,
+                2 => Kind::Exec,
+                3 => Kind::Pty,
+                _ => unreachable!(),
+            };
             // The relay enforces MAX_CHANNELS live channels per host and frees a slot as soon as
             // either side closes, while this side still drains the finished channel. Headroom
             // keeps a burst the relay admitted from being refused here.
             return if self.channels.len() >= 2 * MAX_CHANNELS {
                 send(socket, Frame::control(CLOSE, id, 2).message()).await
             } else {
-                self.start(id, None)
+                self.start(id, kind, None)
             };
         }
         let Some(active) = self.channels.get_mut(&id) else {
@@ -557,6 +681,7 @@ impl Connection {
                     sender: sender.downgrade(),
                     next_id: 0,
                     waiting: std::collections::VecDeque::new(),
+                    browser_limits: Arc::new(restricted::BrowserLimits::default()),
                 };
                 let task = tokio::spawn(async move {
                     let _ = drive(socket, session, receiver).await;
@@ -600,11 +725,21 @@ impl Drop for Connection {
 #[cfg(unix)]
 pub async fn connect_host(config: Config, path: PathBuf) -> Result<()> {
     let config = Arc::new(config);
+    let browser_limits = Arc::new(restricted::BrowserLimits::default());
     let mut delay = Duration::from_millis(250);
     loop {
         let started = tokio::time::Instant::now();
         if let Ok(socket) = dial(&config, "host").await {
             let (sender, receiver) = mpsc::channel(2 * MAX_CHANNELS);
+            let checks = sender.clone();
+            tokio::spawn(async move {
+                loop {
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                    if checks.send(Command::CheckBrowsers).await.is_err() {
+                        break;
+                    }
+                }
+            });
             let session = Session {
                 config: config.clone(),
                 path: Some(path.clone()),
@@ -612,6 +747,7 @@ pub async fn connect_host(config: Config, path: PathBuf) -> Result<()> {
                 sender: sender.downgrade(),
                 next_id: 0,
                 waiting: std::collections::VecDeque::new(),
+                browser_limits: browser_limits.clone(),
             };
             let _ = drive(socket, session, receiver).await;
         }
@@ -631,12 +767,17 @@ fn run_connector(config: Config, home: &Path) -> Result<()> {
     if let Some(server) = config.server.clone() {
         activity::spawn(home.to_path_buf(), server, config.token.clone());
     }
-    Connection::wait(connect_host(config, crate::daemon::socket_path(home)))
+    Connection::wait(connect_host(
+        config.for_host(home),
+        crate::daemon::socket_path(home),
+    ))
 }
 
 pub fn cli(args: &[String]) -> i32 {
     let result = match args.first().map(String::as_str) {
         Some("keygen") if args.len() == 2 => keygen(Path::new(&args[1])),
+        #[cfg(unix)]
+        Some("devices") => devices(&args[1..]),
         #[cfg(unix)]
         Some("enroll") => enrol::run(&args[1..]),
         #[cfg(unix)]
@@ -674,7 +815,7 @@ pub fn cli(args: &[String]) -> i32 {
             }
         }
         _ => Err(anyhow!(
-            "usage: hato cloud keygen <private-key-file> | enroll [--server URL] [--claim -] | connect [--dir DIR] [--config FILE]"
+            "usage: hato cloud keygen <private-key-file> | devices list | devices approve <CODE> | devices revoke <KEY-OR-FINGERPRINT> | devices approvals <on|off> | enroll [--server URL] [--claim -] | connect [--dir DIR] [--config FILE]"
         )),
     };
     match result {
@@ -684,6 +825,133 @@ pub fn cli(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+/// Resolve a browser code to a host pending entry. Cloud may name the key, but only this host
+/// creates the pending entry that `BrowserStore::approve` will accept.
+#[cfg(unix)]
+pub(super) fn ensure_browser_pending(home: &Path, args: &Value) -> Result<Value> {
+    let code = browser::normalize_code(
+        args.get("code")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow!("missing code"))?,
+    )?;
+    let supplied_key = args
+        .get("publicKey")
+        .and_then(Value::as_str)
+        .map(browser::parse_key)
+        .transpose()?;
+    let list = crate::daemon::client::request(
+        home,
+        &serde_json::json!({"op":"cloud.browser.list","args":{}}),
+    )?;
+    let pending = list["pending"]
+        .as_array()
+        .and_then(|devices| {
+            devices
+                .iter()
+                .find(|device| device["code"].as_str() == Some(code.as_str()))
+                .cloned()
+        });
+    let device = match pending {
+        Some(device) => device,
+        None => {
+            let config = Config::load(&home.join("cloud/host.json"))?;
+            let server = config.server.as_deref().ok_or_else(|| {
+                anyhow!("unknown or expired approval code; no enrolled Cloud authority can resolve it")
+            })?;
+            enrol::pending_browser(server, &config.token, &code)?
+        }
+    };
+    if supplied_key.as_deref().is_some_and(|key| {
+        device["publicKey"].as_str() != Some(key)
+    }) {
+        bail!("approval code belongs to another browser key");
+    }
+    if list["pending"]
+        .as_array()
+        .is_none_or(|devices| !devices.iter().any(|device| device["code"] == code))
+    {
+        crate::daemon::client::request(
+            home,
+            &serde_json::json!({"op":"cloud.browser.pending","args":{
+                "publicKey":device["publicKey"],"name":device["name"],"code":code
+            }}),
+        )?;
+    }
+    Ok(device)
+}
+
+#[cfg(unix)]
+fn devices(args: &[String]) -> Result<()> {
+    use crate::daemon::{self, Args};
+    use serde_json::{json, Value};
+
+    if args.is_empty() {
+        bail!("usage: hato cloud devices list | approve <CODE> | revoke <KEY-OR-FINGERPRINT> | approvals <on|off>");
+    }
+    let action = args[0].as_str();
+    let positional = match action {
+        "list" => 1,
+        "approve" | "revoke" | "approvals" => 2,
+        _ => bail!("usage: hato cloud devices list | approve <CODE> | revoke <KEY-OR-FINGERPRINT> | approvals <on|off>"),
+    };
+    if args.len() < positional
+        || args
+            .get(positional)
+            .is_some_and(|argument| !argument.starts_with("--"))
+    {
+        bail!("usage: hato cloud devices list | approve <CODE> | revoke <KEY-OR-FINGERPRINT> | approvals <on|off>");
+    }
+    let value = (positional == 2).then(|| args[1].as_str());
+    let flags = Args::parse(&args[positional..]);
+    if flags
+        .flags
+        .iter()
+        .any(|(name, _)| name != "dir")
+        || !flags.bools.is_empty()
+        || !flags.rest.is_empty()
+    {
+        bail!("cloud devices only accepts --dir DIR");
+    }
+    let home = daemon::home_dir(flags.get("dir"));
+    let call = |op: &str, args: Value| -> Result<Value> {
+        daemon::client::request(&home, &json!({"op":op,"args":args}))
+    };
+    let result = match action {
+        "list" => call("cloud.browser.list", json!({}))?,
+        "revoke" => call(
+            "cloud.browser.revoke",
+            json!({"publicKey":value.expect("revoke value")}),
+        )?,
+        "approvals" => {
+            let enabled = match value.expect("approval setting") {
+                "on" => true,
+                "off" => false,
+                _ => bail!("approval setting must be on or off"),
+            };
+            call(
+                "cloud.browser.setting",
+                json!({"allowApprovalsFromWeb":enabled}),
+            )?
+        }
+        "approve" => {
+            let code = browser::normalize_code(value.expect("approval code"))?;
+            let device = ensure_browser_pending(&home, &json!({"code":code}))?;
+            call(
+                "cloud.browser.approve",
+                json!({
+                    "publicKey":device["publicKey"],
+                    "name":device["name"],
+                    "code":code,
+                    "approvedBy":"cli",
+                }),
+            )?
+        }
+        _ => unreachable!(),
+    };
+    println!("{}", serde_json::to_string_pretty(&result)?);
+    Ok(())
 }
 
 fn keygen(path: &Path) -> Result<()> {

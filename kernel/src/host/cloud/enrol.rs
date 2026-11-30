@@ -61,6 +61,9 @@ fn request(
 struct DeviceKey {
     #[serde(rename = "publicKey")]
     public_key: String,
+    /// Older Cloud responses predate device types. Web keys must never gain the desktop bridge.
+    #[serde(default, rename = "type")]
+    kind: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -75,7 +78,39 @@ pub(super) fn trusted_device(server: &str, token: &str, peer: &[u8]) -> Result<b
     }
     let list: Devices = serde_json::from_value(body).context("invalid Cloud device response")?;
     let key = hex::encode(peer);
-    Ok(list.devices.iter().any(|device| device.public_key == key))
+    Ok(list
+        .devices
+        .iter()
+        .any(|device| device.public_key == key && device.kind.as_deref() != Some("web")))
+}
+
+/// Resolve a short browser approval code through the authenticated host credential. The Cloud may
+/// tell the host which key a code names; it cannot approve that key on the host.
+pub(super) fn pending_browser(server: &str, token: &str, code: &str) -> Result<Value> {
+    let code = super::browser::normalize_code(code)?;
+    let (status, body) = request(
+        server,
+        &format!("/enrol/host/browser-device?code={code}"),
+        Some(token),
+        None,
+    )?;
+    if status != 200 {
+        bail!("Cloud could not resolve the browser approval code (HTTP {status})");
+    }
+    let key = body
+        .get("publicKey")
+        .and_then(Value::as_str)
+        .ok_or_else(|| anyhow!("Cloud browser approval response has no publicKey"))?;
+    let key = super::browser::parse_key(key)?;
+    let name = body
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("Browser")
+        .trim();
+    if name.is_empty() || name.chars().count() > 80 || name.chars().any(char::is_control) {
+        bail!("Cloud returned an invalid browser name");
+    }
+    Ok(json!({"publicKey":key,"name":name,"code":code}))
 }
 
 pub(super) fn relay_for(server: &str) -> String {

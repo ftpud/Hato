@@ -1367,6 +1367,10 @@ Running terminals, processes, agents and workflows on it will stop.")?;
                 "plugins.push" => dargs = push_payload(k, dargs["id"].as_str().unwrap_or(""))?,
                 // The machine's limits bind every plugin there: only a manager sets or reads them.
                 "policy.get" | "policy.set" => gen.caps.require("remote.daemon.admin")?,
+                "cloud.browser.pending" | "cloud.browser.approve" | "cloud.browser.list" |
+                "cloud.browser.revoke" | "cloud.browser.audit" | "cloud.browser.setting" => {
+                    gen.caps.require("remote.daemon.admin")?;
+                }
                 _ => {}
             }
             let request = json!({"op": op, "args": dargs});
