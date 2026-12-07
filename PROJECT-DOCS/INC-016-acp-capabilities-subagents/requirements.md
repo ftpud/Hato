@@ -28,7 +28,9 @@ adapters end to end, and make multi-agent activity readable.
 - **FR-2** Internal MCP endpoints keep their port and token across restarts.
 - **FR-3** Subagents show as nested rows that linger briefly then clear; finished agents stay
   Done until opened; stale subagents are hidden after reconnect.
-- **FR-4** Agent file changes are captured as reviewable history.
+- **FR-4** Agent file changes are captured as reviewable history. Capture is driven by file-watch
+  notifications and reads only files whose size or mtime changed; an idle project is not rescanned
+  apart from a full check every 10 minutes.
 
 ## Acceptance criteria
 
