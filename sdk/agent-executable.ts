@@ -1,6 +1,12 @@
 import type { ModuleContext } from "./types";
 import { hostOs, resolveWindowsExecutable } from "./platform";
 
+/** POSIX `sh` script that sets `p` to where `$1` is on PATH, or exits nonzero.
+ *  WSL appends the Windows PATH, so a bare name can resolve to a Windows npm shim under /mnt/<drive>
+ *  that cannot run in Linux: those count as missing. An explicitly configured path is kept, and so
+ *  is /mnt on other machines. Contains no single quotes, so callers may embed it in them. */
+export const FIND_EXECUTABLE_SH = 'p=$(command -v -- "$1") || exit; case "$1:$p" in */*:*) ;; *:/mnt/[a-z]/*) if grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then exit 1; fi;; esac';
+
 /** Resolve daemon-local tools without sending interactive shell startup output to ACP stdio.
  *  On Windows `launch` starts npm shims as `node.exe <script>`; elsewhere it is the path itself. */
 export async function agentExecutable(ctx: ModuleContext, grant: string, root: string, executable: string): Promise<{ path: string; pathEnv: string; launch: { executable: string; args: string[] } }> {
@@ -12,7 +18,7 @@ export async function agentExecutable(ctx: ModuleContext, grant: string, root: s
   for (const mode of ["-lc", "-ic"]) {
     // The user's shell initializes version managers, then a POSIX child performs the probe.
     // The executable stays in argv, including paths with spaces or shell metacharacters.
-    const probe = `exec /bin/sh -c 'p=$(command -v -- "$1") || exit; printf "\\n__HATO_EXEC__=%s\\n__HATO_PATH__=%s\\n" "$p" "$PATH"' hato-agent-detect `;
+    const probe = `exec /bin/sh -c '${FIND_EXECUTABLE_SH}; printf "\\n__HATO_EXEC__=%s\\n__HATO_PATH__=%s\\n" "$p" "$PATH"' hato-agent-detect `;
     const quote = (s: string) => "'" + s.replace(/'/g, "'\\''") + "'";
     const result = await ctx.host.process.run(grant, {
       target: { kind: "local" }, executable: "/bin/sh",

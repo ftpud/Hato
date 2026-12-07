@@ -33,6 +33,8 @@ fast under heavy concurrent use.
 - **FR-6** `fs.watch` accepts excludes; excluded trees use no inotify watches on Linux; exhausted
   watch limits are reported.
 - **FR-7** `ssh.status` reports the daemon route and connections.
+- **FR-8** Agent tools in WSL are Linux programs: Windows executables that WSL adds to `PATH`
+  (`/mnt/<drive>/…`) are ignored unless configured by explicit path.
 
 ## Non-functional requirements
 
