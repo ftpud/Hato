@@ -61,6 +61,7 @@ export function activitySidebar(id: string, side: "left" | "right"): AppModule {
   let theme = "ember";
   let colorMode = "system";
   let effects: SurfaceEffects = "reduced";
+  let focusMode = false;
   let expanded = false;
   let query = "";
   let focused: string | null = null;
@@ -82,7 +83,7 @@ export function activitySidebar(id: string, side: "left" | "right"): AppModule {
   let appUpdate: { version: string; prerelease: boolean } | null = null;
   let error: string | null = null;
   const busyCount = () => sum(busyAi) + sum(busyAgents);
-  const publishWidth = (ctx: ModuleContext) => { ctx.state.set(`${id}.preferredWidth`, haloSlotWidth(side, expanded)); ctx.state.set(`${id}.expanded`, expanded); };
+  const publishWidth = (ctx: ModuleContext) => { ctx.state.set(`${id}.preferredWidth`, haloSlotWidth(side, expanded, focusMode)); ctx.state.set(`${id}.expanded`, expanded); };
   const enabled = (module: string) => !!contributions && (Object.values(contributions.panels).some(p => p.module === module) || (contributions.barItems || []).some(b => b.module === module));
 
   /** Finished tasks linger briefly as "Done" before collapsing away. */
@@ -423,7 +424,8 @@ export function activitySidebar(id: string, side: "left" | "right"): AppModule {
         visible = next; ctx.ui.invalidate();
       });
       if (typeof s === "function") stops.push(s);
-      watch(ctx, "workspace-layout.appearance", v => { theme = typeof v?.theme === "string" ? v.theme : "ember"; colorMode = typeof v?.mode === "string" ? v.mode : "system"; effects = surfaceEffectsOf(v?.effects); });
+      watch(ctx, "workspace-layout.appearance", v => { theme = typeof v?.theme === "string" ? v.theme : "ember"; colorMode = typeof v?.mode === "string" ? v.mode : "system"; effects = surfaceEffectsOf(v?.effects);
+        if ((v?.focusMode === true) !== focusMode) { focusMode = !focusMode; publishWidth(ctx); } });
       watch(ctx, "workspace-layout.moduleUpdates", v => { updates = Number(v) > 0 ? Number(v) : 0; });
       if (side === "left") watch(ctx, "app-updates.status", v => { appUpdate = v?.available === true && typeof v.version === "string" ? { version: v.version, prerelease: v.prerelease === true } : null; });
       watch(ctx, "workspace.selected", v => { ws = v; });
@@ -465,6 +467,7 @@ export function activitySidebar(id: string, side: "left" | "right"): AppModule {
       if (!focused || (!visible[focused] && !open[focused])) focused = m.sections.flatMap(s => s.items).find(i => i.active && !i.id.includes(":"))?.id || null;
       m.focused = focused;
       m.effects = effects;
+      m.focusMode = focusMode;
       return haloRail(m);
     },
     async onEvent(ctx, ev) {
@@ -512,6 +515,7 @@ export function activitySidebar(id: string, side: "left" | "right"): AppModule {
           accountOpen = false; ctx.ui.invalidate();
           if (typeof v === "string") request(ctx, "open", { target: v });
           break;
+        case "focusMode": request(ctx, "appearance", { focusMode: v === true }); break;
         case "darkMode": request(ctx, "appearance", { mode: v === true ? "dark" : "light" }); break;
       }
     },

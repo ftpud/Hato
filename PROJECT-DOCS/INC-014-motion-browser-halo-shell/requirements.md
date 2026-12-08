@@ -36,3 +36,8 @@ an embedded browser agents can drive, and visible agent progress.
 
 - [x] Browser tool contract tests pass (batches, waits).
 - [x] Halo shell renders from published plugins.
+
+## Follow-ups
+
+- 2026-12-08: Focus mode (left rail button and Settings → Appearance) removes the gaps and rounded
+  corners around panels and rails for small screens.

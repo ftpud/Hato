@@ -13,6 +13,7 @@ import { dockedCard, fadeLine, glassCard, glassChip, glassWell, glossyTile, glow
 const svg = (paths: string, width = 1.6) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
 export const haloIcons = {
   search: svg(`<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>`),
+  focus: svg(`<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>`),
   sidebar: svg(`<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/>`),
   chevron: svg(`<path d="m9 6 6 6-6 6"/>`),
   updown: svg(`<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>`),
@@ -52,9 +53,10 @@ export const HALO = { inset: 8, expanded: 240, collapsed: { left: 48, right: 48 
 /** Horizontal card padding. Lives on each band (not the card) so the scroll band's padding keeps the
  *  edge indicator inside its clip. */
 const PAD = 6;
-export const haloSlotWidth = (side: "left" | "right", expanded: boolean) => (expanded ? HALO.expanded : HALO.collapsed[side]) + HALO.inset;
+/** Focus mode drops the gap around the card, so the slot is the card alone. */
+export const haloSlotWidth = (side: "left" | "right", expanded: boolean, focusMode = false) => (expanded ? HALO.expanded : HALO.collapsed[side]) + (focusMode ? 0 : HALO.inset);
 /** Window-button origin (window coordinates) for a card at the top-left inset. */
-export const haloTrafficLights = { x: HALO.inset + 6, y: HALO.inset + 6 };
+export const haloTrafficLights = (focusMode = false) => focusMode ? { x: 8, y: 7 } : { x: HALO.inset + 6, y: HALO.inset + 6 };
 
 export interface HaloChild {
   id: string; label: string; detail?: string; selected?: boolean; busy?: boolean;
@@ -113,6 +115,8 @@ export interface HaloModel {
   account?: { initials: string; name: string; detail: string; badge?: number; open: boolean; menu: HaloMenuItem[]; status?: UiNode[]; darkMode: boolean };
   /** Appearance → Effects. The rail card is a large always-visible surface (default "reduced"). */
   effects?: SurfaceEffects;
+  /** Focus mode: the card fills its slot edge to edge (square, flat, no gap). */
+  focusMode?: boolean;
 }
 
 const row = (key: string, children: UiNode[], extra: Record<string, unknown> = {}): UiNode => ({ type: "row", key, align: "center", children, ...extra } as UiNode);
@@ -260,13 +264,16 @@ function header(m: HaloModel): UiNode[] {
   }
   const collapse: UiNode = row("collapse", [icon("i", haloIcons.sidebar, 15, "faint")], { action: "expand", value: false, tooltip: "Collapse", hoverStyle: { background: "hover" },
     style: { width: 28, height: 28, radius: 8, justify: "center", noShrink: true, background: "raised", ...glassChip } });
+  const focus: UiNode[] = left ? [row("focus", [icon("i", haloIcons.focus, 15, m.focusMode ? "primary" : "faint")], { action: "focusMode", value: !m.focusMode,
+    tooltip: m.focusMode ? "Exit focus mode" : "Focus mode · Remove gaps and rounded corners", hoverStyle: { background: "hover" },
+    style: { width: 28, height: 28, radius: 8, justify: "center", noShrink: true, background: m.focusMode ? "selection" : "raised", ...glassChip } })] : [];
   const title = col("title", [
     text("name", m.header.title, { size: 14, weight: 600, reveal: haloMotion.scramble(0) }),
     ...(m.header.subtitle ? [text("sub", m.header.subtitle, { size: 10.5, color: "faint", reveal: haloMotion.scramble(1) })] : []),
   ], { grow: true, gap: 1, minWidth: 0, ...(left ? {} : { windowDrag: true }) });
   const head = row("header", [
     ...(m.header.logo ? [row("logo", [{ type: "image", key: "pigeon", image: haloLogo, width: 30, height: 30 } as UiNode], { style: { width: 30, height: 30, radius: 9, clip: true, noShrink: true, ...glossyTile } })] : []),
-    title, collapse,
+    title, row("actions", [...focus, collapse], { gap: 4, style: { noShrink: true } }),
   ], { gap: 10, style: { height: 40, paddingX: 3 } });
   return [...chrome, head, ...(m.header.embed ? [row("header-embed", [m.header.embed], { style: { paddingX: 0, height: 28, justify: "start" } })] : [])];
 }
@@ -441,7 +448,10 @@ export function haloRail(m: HaloModel): UiNode {
     // The middle band scrolls; header and footer stay put.
     col("sections", list, { grow: true, scroll: true, gap: 2, style: { paddingY: 4 } }),
     col("bottom", bottom, { gap: 3, style: { paddingX: PAD, noShrink: true } }),
-  ], { grow: true, gap: 0, style: { position: "relative", radius: 16, background: "panel", borderWidth: 1, borderColor: "glassEdge", clip: true, ...dockedCard(m.effects ?? "reduced") } });
+  ], { grow: true, gap: 0, style: { position: "relative", background: "panel", clip: true, ...(m.focusMode
+    ? { radius: 0, borderColor: "border", ...(m.side === "left" ? { borderRight: 1 } : { borderLeft: 1 }) }
+    : { radius: 16, borderWidth: 1, borderColor: "glassEdge", ...dockedCard(m.effects ?? "reduced") }) } });
+  if (m.focusMode) return row("halo", [card], { grow: true, align: "stretch" });
   const gutter = col("gutter", [], { width: HALO.inset, style: { width: HALO.inset, noShrink: true } });
   return row("halo", m.side === "left" ? [gutter, card] : [card, gutter], { grow: true, align: "stretch", style: { paddingY: HALO.inset } });
 }
