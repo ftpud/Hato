@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | Delivered |
 | Period | 2026-11-06 → 2026-11-12 |
-| Commits | `5851f63` Windows and WSL support · `fdc9846` SSH password auth · `eba60fa`, `265d416`, `5798a7e` Windows fixes · `2ad3a96` SSH fixes · `81f9d85` 16 connections per machine · `8778d5f`, `489da20` local port forwarding · `11b183c` SSH commands through the daemon socket, watcher exclusions |
+| Commits | `5851f63` Windows and WSL support · `fdc9846` SSH password auth · `eba60fa`, `265d416`, `5798a7e` Windows fixes · `2ad3a96` SSH fixes · `81f9d85` 16 connections per machine · `8778d5f`, `489da20` local port forwarding · `11b183c` SSH commands through the daemon socket, watcher exclusions · `66bc09d` WSL agent tool detection · `f77c5f8` one `wsl.exe` for WSL commands · `Hato-plugins` `b80a2e0` fewer Git commands per view |
 | Related docs | `docs/WINDOWS.md`, `docs/COMPATIBILITY.md` |
 
 ## Goal
