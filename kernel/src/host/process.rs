@@ -284,6 +284,8 @@ pub fn spawn(spec: SpawnSpec) -> HResult<Arc<ProcessRes>> {
     std::thread::spawn(move || pump(&mut out, &stdout));
     std::thread::spawn(move || pump(&mut err, &stderr));
     let r2 = res.clone();
+    // Short programs are noticed at once; long ones are polled lazily.
+    let mut nap = Duration::from_millis(2);
     std::thread::spawn(move || loop {
         let st = {
             let mut c = r2.child.lock();
@@ -298,7 +300,10 @@ pub fn spawn(spec: SpawnSpec) -> HResult<Arc<ProcessRes>> {
                 r2.exit_cv.notify_all();
                 return;
             }
-            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Ok(None) => {
+                std::thread::sleep(nap);
+                nap = (nap * 2).min(Duration::from_millis(50));
+            }
             Err(_) => {
                 *r2.exit.lock() = Some(ExitInfo { code: None, signal: None });
                 r2.exit_cv.notify_all();

@@ -35,6 +35,11 @@ fast under heavy concurrent use.
 - **FR-7** `ssh.status` reports the daemon route and connections.
 - **FR-8** Agent tools in WSL are Linux programs: Windows executables that WSL adds to `PATH`
   (`/mnt/<drive>/…`) are ignored unless configured by explicit path.
+- **FR-9** Git views on WSL/SSH start few programs (each can cost a second through `wsl.exe`): a file
+  diff takes two, a status two (three the first time), and panels that refresh together share one status.
+- **FR-10** WSL commands share one long-lived `wsl.exe` running `hato daemon mux` instead of launching one
+  each; Hato falls back to a launch per command while the daemon is not installed. `ssh.status` reports
+  `commandChannel`.
 
 ## Non-functional requirements
 

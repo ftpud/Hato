@@ -13,6 +13,7 @@ pub mod relay;
 pub mod ssh;
 pub mod sshc;
 pub mod stdio;
+pub mod mux;
 pub mod wsl;
 pub mod streams;
 pub mod surface;

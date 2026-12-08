@@ -11,6 +11,7 @@ use crate::approvals::{Approvals, Decision};
 use crate::host::sftp::Sftp;
 use crate::host::sshc::{self, AuthOutcome, ChannelRequest, Conn, HostKeyVerdict, Opened};
 use crate::host::stdio::Spawned;
+use crate::host::mux::MuxLink;
 use crate::host::wsl;
 use crate::util::{HResult, HostError};
 use parking_lot::Mutex;
@@ -93,6 +94,10 @@ pub struct SshMaster {
     trusted_key: Mutex<Option<String>>,
     /// WSL transport: `hato daemon forward` processes by the port they listen on.
     relays: Mutex<std::collections::HashMap<u16, Child>>,
+    /// WSL transport: the Hato binary in the distribution, once installed there, and the command
+    /// channel it serves. Commands then need no `wsl.exe` launch each.
+    mux_binary: Mutex<Option<String>>,
+    mux: Mutex<Option<Arc<MuxLink>>>,
     /// Absolute path of the daemon socket on this machine once a daemon with `exec` is running:
     /// commands and terminals then run through it on forwarded channels instead of SSH sessions.
     daemon_socket: Mutex<Option<String>>,
@@ -125,6 +130,8 @@ impl SshMaster {
             last_error: Mutex::new(None),
             trusted_key: Mutex::new(None),
             relays: Default::default(),
+            mux_binary: Mutex::new(None),
+            mux: Mutex::new(None),
             daemon_socket: Mutex::new(None),
             daemon_route_error: Mutex::new(None),
             platform: Mutex::new(None),
@@ -152,6 +159,10 @@ impl SshMaster {
     /// Run `remote` through the user's shell on the machine, with piped stdio: through the
     /// daemon when it is reachable (no SSH session used), else on an SSH session channel.
     pub fn exec(&self, remote: &str) -> HResult<Spawned> {
+        if let Some(link) = self.mux()? {
+            // No retry through `wsl.exe`: once sent, the command may have run.
+            return link.exec(&json!({"op": "exec", "args": {"sh": remote}}));
+        }
         if let Some(p) = self.via_daemon(json!({"op": "exec", "args": {"sh": remote}}), false) {
             return Ok(p);
         }
@@ -208,10 +219,48 @@ impl SshMaster {
         self.open_channel(ChannelRequest::Pty { command: remote.to_string(), cols, rows })
     }
 
+    /// Run commands through one `hato daemon mux` at `bin` (WSL only; a no-op elsewhere).
+    pub fn set_mux_binary(&self, bin: &str) {
+        if self.is_wsl() {
+            *self.daemon_route_error.lock() = None;
+            *self.mux_binary.lock() = Some(bin.to_string());
+        }
+    }
+
+    /// The command channel, started on first use. `None`: launch `wsl.exe` per command.
+    fn mux(&self) -> HResult<Option<Arc<MuxLink>>> {
+        if !self.is_wsl() {
+            return Ok(None);
+        }
+        self.ensure_alive()?;
+        // Held while starting, so concurrent commands share one channel.
+        let mut current = self.mux.lock();
+        if let Some(l) = current.as_ref().filter(|l| l.is_alive()) {
+            return Ok(Some(l.clone()));
+        }
+        *current = None;
+        let Some(bin) = self.mux_binary.lock().clone() else { return Ok(None) };
+        let started = Spawned::spawn(self.wsl_command(&[&bin, "daemon", "mux"]), "wsl.exe").and_then(|p| MuxLink::start(p, Duration::from_secs(20)));
+        match started {
+            Ok(l) => {
+                let l = Arc::new(l);
+                *current = Some(l.clone());
+                Ok(Some(l))
+            }
+            Err(e) => {
+                // An older binary will not change by retrying; ensuring the daemon again restores it.
+                log::warn!("{}: command channel unavailable, launching wsl.exe per command: {}", self.profile.machine_id(), e.message);
+                *self.mux_binary.lock() = None;
+                *self.daemon_route_error.lock() = Some(e.message);
+                Ok(None)
+            }
+        }
+    }
+
     /// Use (`Some`) or stop using (`None`) the daemon socket for commands and terminals.
     pub fn set_daemon_route(&self, socket: Option<String>) {
         if self.is_wsl() {
-            return; // no SSH connection to forward over; WSL runs commands through wsl.exe
+            return; // no SSH connection to forward over; see `set_mux_binary`
         }
         if socket.is_some() {
             *self.daemon_route_error.lock() = None;
@@ -426,6 +475,7 @@ impl SshMaster {
     }
 
     pub fn disconnect(&self) {
+        *self.mux.lock() = None;
         *self.sftp.lock() = None;
         for (_, mut r) in self.relays.lock().drain() {
             let _ = r.kill();
@@ -511,7 +561,7 @@ impl SshMaster {
         json!({
             "machineId": self.profile.machine_id(), "host": self.profile.host, "port": self.profile.port, "user": self.profile.user,
             "alive": self.is_alive(), "lastError": self.last_error.lock().clone(),
-            "daemonRoute": self.daemon_socket.lock().clone(), "daemonRouteError": self.daemon_route_error.lock().clone(),
+            "daemonRoute": self.daemon_socket.lock().clone(), "commandChannel": self.mux.lock().as_ref().is_some_and(|l| l.is_alive()), "daemonRouteError": self.daemon_route_error.lock().clone(),
             "connections": usize::from(self.conn().is_ok()) + self.extra.lock().iter().filter(|c| !c.is_closed()).count(),
             "platform": self.known_platform().map(|(os, arch)| json!({"os": os, "arch": arch})),
         })

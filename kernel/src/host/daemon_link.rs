@@ -374,6 +374,7 @@ fn remember_ssh(table: &DaemonTable, master: &SshMaster, bin: String, dir: Strin
     // socket instead of SSH sessions). Older or stale daemons keep the session path.
     let routes = status["features"].as_array().is_some_and(|f| f.iter().any(|x| x == "exec") && f.iter().any(|x| x == "pty.exec"));
     master.set_daemon_route(status["socket"].as_str().filter(|s| routes && s.starts_with('/')).map(str::to_owned));
+    master.set_mux_binary(&bin);
     let info = DaemonInfo { bin, dir, machine_id: master.profile.machine_id(), status };
     table.put(info.clone());
     info

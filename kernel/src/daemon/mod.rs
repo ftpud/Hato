@@ -7,6 +7,7 @@
 //!   run through ordinary SSH PTY/exec channels, so a dropped connection only ends the attach.
 //! * `ctl` sends one JSON request (stdin) and prints the reply; `bridge` forwards stdin lines to a
 //!   plugin method (so remote tools can reach plugins while the desktop is offline).
+//! * `mux` runs the desktop's commands over one stdio channel (WSL; see `host::mux`).
 //! * Socket ops `exec` / `pty.exec` run one command (or terminal) for as long as the connection
 //!   lasts. The desktop reaches the socket over forwarded SSH channels (`direct-streamlocal`), so
 //!   once a daemon is running, commands and terminals use no SSH sessions (`MaxSessions` does not
@@ -219,9 +220,10 @@ pub fn main(args: &[String]) -> i32 {
             _ => Err(anyhow::anyhow!("--url, --sha256 and --dest are required")),
         },
         "bridge" => client::bridge(&home, &a),
+        "mux" => crate::host::mux::serve_stdio(),
         "forward" => crate::host::relay::serve_stdio(),
         _ => {
-            eprintln!("usage: hato daemon <serve|ensure|features|ctl|ctl-stream|stop|status|pty-attach|proc-attach|bridge|watch|install-archive|forward> [--dir DIR] …");
+            eprintln!("usage: hato daemon <serve|ensure|features|ctl|ctl-stream|stop|status|pty-attach|proc-attach|bridge|watch|install-archive|forward|mux> [--dir DIR] …");
             return 2;
         }
     };

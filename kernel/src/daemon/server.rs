@@ -303,7 +303,7 @@ impl Daemon {
             "proc.attach" => self.proc_attach(&args, reader, w),
             "bridge" => self.bridge(&args, reader, w),
             #[cfg(unix)]
-            "exec" => self.exec(&args, reader, w),
+            "exec" => exec(&self.ephemeral, &login_shell(), &args, reader, w),
             #[cfg(unix)]
             "pty.exec" => self.pty_exec(&args, reader, w),
             // The SSH command route: Windows SSH hosts have no daemon (`daemon_link::install`).
@@ -809,68 +809,89 @@ fn hang_up(group: &Group, finished: &Arc<AtomicBool>) {
 }
 
 #[cfg(unix)]
-impl Daemon {
-    /// `exec`: run `sh` with the login shell in the home directory, like an SSH exec channel, for as
-    /// long as this connection lasts. Frames: out/err/exit to the desktop; in/eof/signal from it.
-    fn exec(&self, args: &Value, mut reader: BufReader<UnixStream>, mut w: UnixStream) -> io::Result<()> {
-        let Some(sh) = args["sh"].as_str() else { return write_line(&mut w, &err_json(&HostError::invalid("missing sh"))) };
-        let mut cmd = Command::new(login_shell());
-        cmd.arg("-c").arg(sh).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        if let Some(h) = dirs::home_dir() { cmd.current_dir(h); }
-        {
-            use std::os::unix::process::CommandExt;
-            cmd.process_group(0);
-        }
-        let mut child = match cmd.spawn() {
-            Ok(c) => c,
-            Err(e) => return write_line(&mut w, &err_json(&HostError::new("ENOEXEC", format!("cannot start process: {e}")))),
-        };
-        let pid = child.id();
-        let group = Group::of_leader(pid)?;
-        self.ephemeral.lock().insert(pid, group.clone());
-        let finished = Arc::new(AtomicBool::new(false));
-        let result = (|| {
-            write_line(&mut w, &json!({"ok": true, "value": {"pid": pid}}))?;
-            let w: SharedSocket = Arc::new(Mutex::new(w));
-            let (out, err) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
-            let pump = |mut r: Box<dyn Read + Send>, t: u8, w: SharedSocket| std::thread::spawn(move || {
-                let mut buf = vec![0u8; 32 * 1024];
-                loop {
-                    match r.read(&mut buf) {
-                        Ok(0) => break,
-                        Ok(n) => if send_frame(&w, t, &buf[..n]).is_err() { break },
-                        Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                        Err(_) => break,
-                    }
-                }
-            });
-            let (t_out, t_err) = (pump(Box::new(out), F_OUT, w.clone()), pump(Box::new(err), F_ERR, w.clone()));
-            let mut stdin = child.stdin.take();
-            let (fin, group) = (finished.clone(), group.clone());
-            std::thread::spawn(move || {
-                loop {
-                    match read_frame(&mut reader) {
-                        Ok(Some((F_IN, data))) => { if let Some(i) = stdin.as_mut() { if i.write_all(&data).and_then(|_| i.flush()).is_err() { stdin = None; } } }
-                        Ok(Some((F_EOF, _))) => stdin = None,
-                        Ok(Some((F_SIGNAL, name))) => group.signal(&String::from_utf8_lossy(&name)),
-                        Ok(Some(_)) => {}
-                        Ok(None) | Err(_) => break,
-                    }
-                }
-                hang_up(&group, &fin);
-            });
-            let status = child.wait();
-            finished.store(true, Ordering::SeqCst);
-            let _ = (t_out.join(), t_err.join());
-            let r = send_frame(&w, F_EXIT, exit_json(status.ok()).to_string().as_bytes());
-            let _ = w.lock().shutdown(std::net::Shutdown::Both);
-            r
-        })();
-        finished.store(true, Ordering::SeqCst);
-        self.ephemeral.lock().remove(&pid);
-        result
-    }
+/// One `hato daemon mux` connection: an `exec` request run with `/bin/sh`, as `wsl.exe` runs commands.
+pub fn exec_connection(stream: UnixStream) {
+    let Ok(mut w) = stream.try_clone() else { return };
+    let mut reader = BufReader::new(stream);
+    let mut line = String::new();
+    if !matches!(reader.read_line(&mut line), Ok(n) if n > 0) { return }
+    let request: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
+    let _ = if request["op"] == "exec" {
+        exec(&Default::default(), "/bin/sh", &request["args"], reader, w)
+    } else {
+        write_line(&mut w, &err_json(&HostError::invalid("unknown daemon op")))
+    };
+}
 
+/// `exec`: run `sh` with `shell` in the home directory, like an SSH exec channel, for as long as
+/// this connection lasts. Frames: out/err/exit to the desktop; in/eof/signal from it.
+#[cfg(unix)]
+fn exec(ephemeral: &Mutex<HashMap<u32, Group>>, shell: &str, args: &Value, mut reader: BufReader<UnixStream>, mut w: UnixStream) -> io::Result<()> {
+    let Some(sh) = args["sh"].as_str() else { return write_line(&mut w, &err_json(&HostError::invalid("missing sh"))) };
+    let mut cmd = Command::new(shell);
+    cmd.arg("-c").arg(sh).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    if let Some(h) = dirs::home_dir() { cmd.current_dir(h); }
+    {
+        use std::os::unix::process::CommandExt;
+        // A session of its own (like sshd): `wsl.exe` gives `daemon mux` a terminal, and an interactive
+        // shell in a background group of it would be stopped (SIGTTOU) instead of running.
+        // SAFETY: only async-signal-safe setsid between fork and exec.
+        unsafe {
+            cmd.pre_exec(|| if libc::setsid() < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) });
+        }
+    }
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => return write_line(&mut w, &err_json(&HostError::new("ENOEXEC", format!("cannot start process: {e}")))),
+    };
+    let pid = child.id();
+    let group = Group::of_leader(pid)?;
+    ephemeral.lock().insert(pid, group.clone());
+    let finished = Arc::new(AtomicBool::new(false));
+    let result = (|| {
+        write_line(&mut w, &json!({"ok": true, "value": {"pid": pid}}))?;
+        let w: SharedSocket = Arc::new(Mutex::new(w));
+        let (out, err) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
+        let pump = |mut r: Box<dyn Read + Send>, t: u8, w: SharedSocket| std::thread::spawn(move || {
+            let mut buf = vec![0u8; 32 * 1024];
+            loop {
+                match r.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => if send_frame(&w, t, &buf[..n]).is_err() { break },
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(_) => break,
+                }
+            }
+        });
+        let (t_out, t_err) = (pump(Box::new(out), F_OUT, w.clone()), pump(Box::new(err), F_ERR, w.clone()));
+        let mut stdin = child.stdin.take();
+        let (fin, group) = (finished.clone(), group.clone());
+        std::thread::spawn(move || {
+            loop {
+                match read_frame(&mut reader) {
+                    Ok(Some((F_IN, data))) => { if let Some(i) = stdin.as_mut() { if i.write_all(&data).and_then(|_| i.flush()).is_err() { stdin = None; } } }
+                    Ok(Some((F_EOF, _))) => stdin = None,
+                    Ok(Some((F_SIGNAL, name))) => group.signal(&String::from_utf8_lossy(&name)),
+                    Ok(Some(_)) => {}
+                    Ok(None) | Err(_) => break,
+                }
+            }
+            hang_up(&group, &fin);
+        });
+        let status = child.wait();
+        finished.store(true, Ordering::SeqCst);
+        let _ = (t_out.join(), t_err.join());
+        let r = send_frame(&w, F_EXIT, exit_json(status.ok()).to_string().as_bytes());
+        let _ = w.lock().shutdown(std::net::Shutdown::Both);
+        r
+    })();
+    finished.store(true, Ordering::SeqCst);
+    ephemeral.lock().remove(&pid);
+    result
+}
+
+#[cfg(unix)]
+impl Daemon {
     /// `pty.exec`: like `exec`, on a fresh pseudo-terminal (`columns`/`rows`, resized by frames).
     fn pty_exec(&self, args: &Value, mut reader: BufReader<UnixStream>, mut w: UnixStream) -> io::Result<()> {
         use portable_pty::{native_pty_system, CommandBuilder, PtySize};

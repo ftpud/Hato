@@ -84,7 +84,7 @@ A WSL project is a machine like an SSH host: `SshProfile.transport: "wsl"` keeps
 
 | Channel | SSH host | WSL distribution |
 | --- | --- | --- |
-| Command, PTY | channels of the built-in SSH connection | `wsl.exe -d <distro> --exec /bin/sh -c …` (ConPTY for terminals) |
+| Command, PTY | channels of the built-in SSH connection | commands: one `wsl.exe … hato daemon mux` shared by all (`kernel/src/host/mux.rs`), or a `wsl.exe` each until the daemon is installed; terminals: a `wsl.exe` in ConPTY |
 | Files | SFTP subsystem | the distribution's `sftp-server` over the same pipe |
 | Daemon | Linux `hato` uploaded, `daemon ensure` | the same |
 | Forward to a Windows listener | SSH reverse forward, connected to Windows' loopback directly | `hato daemon forward` relay |
