@@ -516,11 +516,12 @@ export interface UiMotion {
 }
 
 export interface UiWindowChrome {
-  /** Hides the primary window’s titleBar nodes. Windows and Linux retain caption controls. */
+  /** Hides the primary window’s titleBar nodes. Windows draws macOS-style buttons at
+   *  `trafficLights`; client-decorated Linux retains caption controls. */
   titlebar: "hidden";
-  /** macOS only. Top-left of the close button in window-relative logical pixels.
+  /** macOS and Windows. Top-left of the close button in window-relative logical pixels.
    *  `hidden`: true hides the close/minimise/zoom buttons; "hover" shows them only while the pointer
-   *  is near their position. Fullscreen always shows them. */
+   *  is near their position. macOS fullscreen always shows them; Windows reveals them at the top edge. */
   trafficLights?: { x: number; y: number; hidden?: boolean | "hover" };
 }
 

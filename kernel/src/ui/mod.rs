@@ -1929,12 +1929,14 @@ impl Render for Shell {
         self.prune_presence(window);
         let _ = &self.submit_queue;
         // Hover-revealed window buttons: watch the pointer window-wide (no hitbox can occlude it).
-        let pointer_watch = self.window_chrome.tracks_pointer().then(|| {
+        let pointer_watch = self.window_chrome.tracks_pointer(window).then(|| {
             let this = cx.entity().downgrade();
             canvas(|_, _, _| {}, move |_, _, window, _| {
                 window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                     if phase != DispatchPhase::Capture { return; }
-                    let _ = this.update(cx, |this, cx| this.window_chrome.pointer_moved(event.position, window, cx));
+                    let _ = this.update(cx, |this, cx| {
+                        if this.window_chrome.pointer_moved(event.position, window, cx) { cx.notify(); }
+                    });
                 });
             }).absolute().size_0()
         });
@@ -1955,6 +1957,7 @@ impl Render for Shell {
             .children(approvals)
             .children(security_confirmation)
             .children(drag_layer)
+            .children(self.window_chrome.drawn_buttons(window, cx))
             .children(pointer_watch)
     }
 }
@@ -1977,6 +1980,16 @@ pub fn run(cfg: Config) {
         gpui_kit::init(cx);
         terminal_view::init(cx);
         surface_view::init(cx);
+        // macOS has its own fullscreen control and shortcut. Intercept so a focused terminal or editor
+        // cannot swallow the only way in and out.
+        #[cfg(not(target_os = "macos"))]
+        cx.intercept_keystrokes(|event, window, cx| {
+            if event.keystroke.key == "f11" && !event.keystroke.modifiers.modified() {
+                window.toggle_fullscreen();
+                cx.stop_propagation();
+            }
+        })
+        .detach();
         theme::init(cx, &k2.cfg.data_dir);
         cx.on_app_quit({
             let k = k2.clone();
