@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | In progress — implemented and unit tested; remote and install checks in the running app remain |
 | Period | 2026-12-08 → |
-| Commits | Hato `021373d` · Hato-plugins `19b992b` (published foundation 0.1.82) |
+| Commits | Hato `021373d` · Hato-plugins `19b992b` (published foundation 0.1.82) · Windows probe fix: Hato `f641a26` · Hato-plugins `f427aee` (foundation 0.1.83) |
 | Tracking | Epic not filed yet |
 | Related docs | `docs/PLUGINS.md` (`contributes.tools`), `sdk/tools.ts` |
 
