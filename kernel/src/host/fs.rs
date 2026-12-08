@@ -79,10 +79,25 @@ pub fn resolve(g: &ScopeGrant, be: &FsBackend, rel: &str, must_exist: bool) -> H
                 Ok(p) if sftp.stat(&p).is_ok() || !must_exist => p,
                 Ok(_) => return Err(HostError::not_found(format!("{rel} not found"))),
                 Err(e) if !must_exist => {
-                    let _ = e;
-                    let (parent, name) = lexical.rsplit_once('/').ok_or_else(|| HostError::invalid("bad path"))?;
-                    let parent = if parent.is_empty() { "/" } else { parent };
-                    format!("{}/{}", sftp.realpath(parent)?.trim_end_matches('/'), name)
+                    // sftp-server resolves at most one missing component, so walk up to the nearest
+                    // existing ancestor and re-append the rest.
+                    let mut base = lexical.as_str();
+                    let mut tail: Vec<&str> = Vec::new();
+                    let resolved = loop {
+                        let (parent, name) = base.rsplit_once('/').ok_or_else(|| HostError::invalid("bad path"))?;
+                        tail.push(name);
+                        if parent.is_empty() {
+                            break sftp.realpath("/")?;
+                        }
+                        base = parent;
+                        match sftp.realpath(base) {
+                            Ok(p) => break p,
+                            Err(_) if base.contains('/') => {}
+                            Err(_) => return Err(e),
+                        }
+                    };
+                    tail.reverse();
+                    format!("{}/{}", resolved.trim_end_matches('/'), tail.join("/"))
                 }
                 Err(e) => return Err(e),
             }
