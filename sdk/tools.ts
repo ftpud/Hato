@@ -127,7 +127,9 @@ export const TOOLS_WINDOWS = [
   "  else { $c=Get-Command -Name $value -CommandType Application | Select-Object -First 1; if ($c) { $p=$c.Source } }",
   // Store placeholders (python3.exe) are not installed programs.
   "  if (-not $p -or $p -like '*\\Microsoft\\WindowsApps\\python*') { continue }",
-  "  $v='';$x=0; if ($a[3] -ne '-') { $global:LASTEXITCODE=0; $v=(& $p $a[3] 2>&1 | Select-Object -First 1); $x=$LASTEXITCODE; $v=\"$v\".Replace(\"`t\",' ') }",
+  // Collect all output before taking the first line: `Select-Object -First 1` ends the program early
+  // (exit code -1). `Continue` keeps versions printed to stderr (java), which are otherwise dropped.
+  "  $v='';$x=0; if ($a[3] -ne '-') { $global:LASTEXITCODE=0; $v=@(& { $ErrorActionPreference='Continue'; & $p $a[3] 2>&1 })[0]; $x=$LASTEXITCODE; $v=\"$v\".Replace(\"`t\",' ') }",
   "  \"$m`tfound`t$id`t$x`t$p`t$v\"",
   "}",
 ].join("\n");
