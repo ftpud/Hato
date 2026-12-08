@@ -829,7 +829,6 @@ pub fn cli(args: &[String]) -> i32 {
 
 /// Resolve a browser code to a host pending entry. Cloud may name the key, but only this host
 /// creates the pending entry that `BrowserStore::approve` will accept.
-#[cfg(unix)]
 pub(super) fn ensure_browser_pending(home: &Path, args: &Value) -> Result<Value> {
     let code = browser::normalize_code(
         args.get("code")
