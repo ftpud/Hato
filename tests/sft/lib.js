@@ -10,6 +10,11 @@
 let sftCurrent = null;
 const sftSteps = [];
 let sftSelected = null; // step ids chosen by the runner (HATO_SFT_STEPS); null = all
+let sftPhase = 1, sftRestart = false, sftPlatform = null;
+/** Which app launch this is (1, 2, …). The runner relaunches on the same data dir after restartApp(). */
+const phase = () => sftPhase;
+/** Ask the runner to restart the app (same data dir and fixtures) and run the driver again as phase + 1. */
+function restartApp() { sftRestart = true; }
 
 // Record a check against the current step (wraps tests/integration/lib.js `check`).
 const sftCheck = check;
@@ -28,9 +33,12 @@ function evidence(name, value) {
   if (sftCurrent) sftCurrent.evidence.push({ name, value: sftClip(value, 20000) });
 }
 
-/** Run one SFT step. `opts.modules` are rendered into evidence when the step fails. */
+/** Run one SFT step. `opts.modules` are rendered into evidence when the step fails;
+ * `opts.platform` ("macos" | "windows" | "linux" or a list) skips the step elsewhere. */
 async function step(id, fn, opts = {}) {
   if (sftSelected && !sftSelected.includes(id)) { sftSteps.push({ id, status: "not-selected", checks: [], evidence: [] }); return; }
+  const platforms = opts.platform ? [].concat(opts.platform) : null;
+  if (platforms && sftPlatform && !platforms.includes(sftPlatform)) { sftSteps.push({ id, status: "skip", reason: `${platforms.join("/")} only; this run is ${sftPlatform}`, checks: [], evidence: [] }); return; }
   const s = { id, status: "pass", checks: [], evidence: [], ms: 0 };
   sftSteps.push(s); sftCurrent = s;
   const t0 = Date.now();
@@ -55,11 +63,13 @@ function sft(body) {
       const env = {};
       for (const name of ["HATO_T_REPO_A", "HATO_T_REPO_B", "HATO_T_PLAIN", "HATO_T_REMOTE", "HATO_SFT_REPO_ROOT"]) env[name] = await T("test.env", { name });
       try { sftSelected = JSON.parse((await T("test.env", { name: "HATO_SFT_STEPS" })) || "null"); } catch { sftSelected = null; }
+      sftPhase = Number(await T("test.env", { name: "HATO_SFT_PHASE" })) || 1;
+      sftPlatform = await T("test.env", { name: "HATO_SFT_PLATFORM" });
       try { await T("test.approvals", { policy: "allow" }); } catch { /* older kernels */ }
       let fatal = null;
       try { await body(ctx, env); } catch (e) { fatal = String(e) + (e && e.stack ? "\n" + e.stack : ""); }
       const ok = !fatal && sftSteps.every((s) => s.status !== "fail");
-      await T("test.done", { ok, report: { sft: true, fatal, steps: sftSteps } });
+      await T("test.done", { ok, report: { sft: true, fatal, phase: sftPhase, restart: sftRestart && !fatal, steps: sftSteps } });
     },
   };
 }

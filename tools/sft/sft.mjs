@@ -190,30 +190,32 @@ async function runSfts(sfts, opts) {
     else {
       const work = fs.mkdtempSync(path.join(os.tmpdir(), `hato-sft-${sft.id}-`));
       const data = path.join(work, "data"); fs.mkdirSync(data);
-      let run;
-      try {
-        const prep = prepare(sft.needs, work);
-        run = await runDriver({ driverParts: [path.join(repo, "tests/integration/lib.js"), path.join(driversDir, "lib.js"), sft.driver], data, repoRoot: prep.repoRoot, kernelArgs: prep.kernelArgs,
-          env: { ...prep.env, HATO_SFT_STEPS: JSON.stringify(sft.steps.filter(wanted).map((s) => s.id)) }, timeoutMs: opts.timeoutMs });
-      } catch (e) { run = { code: -1, report: null, stdout: "", stderr: String(e.stack || e) }; }
-      fs.writeFileSync(path.join(outDir, `SFT-${sft.id}.log`), `$ exit ${run.code}\n--- stdout\n${run.stdout}\n--- stderr\n${run.stderr}`);
-      if (!run.report) { result.status = "error"; result.reason = `driver produced no report (exit ${run.code}); see SFT-${sft.id}.log`; }
-      else {
-        if (run.report.fatal) { result.status = "error"; result.reason = run.report.fatal; }
+      let run, prep = null, phaseNo = 1, log = "";
+      for (;;) {
+        try {
+          prep = prep || prepare(sft.needs, work);
+          run = await runDriver({ driverParts: [path.join(repo, "tests/integration/lib.js"), path.join(driversDir, "lib.js"), sft.driver], data, repoRoot: prep.repoRoot, kernelArgs: prep.kernelArgs,
+            env: { ...prep.env, HATO_SFT_PHASE: String(phaseNo), HATO_SFT_PLATFORM: PLATFORM, HATO_SFT_STEPS: JSON.stringify(sft.steps.filter(wanted).map((s) => s.id)) }, timeoutMs: opts.timeoutMs });
+        } catch (e) { run = { code: -1, report: null, stdout: "", stderr: String(e.stack || e) }; }
+        log += `=== phase ${phaseNo}: exit ${run.code}\n--- stdout\n${run.stdout}\n--- stderr\n${run.stderr}\n`;
+        if (!run.report) { result.status = "error"; result.reason = `driver produced no report in phase ${phaseNo} (exit ${run.code}); see SFT-${sft.id}.log`; break; }
+        if (run.report.fatal) { result.status = "error"; result.reason = `phase ${phaseNo}: ${run.report.fatal}`; }
         for (const r of run.report.steps) {
           const s = steps.find((x) => x.id === r.id);
-          if (!s) continue;
-          if (r.status === "not-selected") continue;
-          Object.assign(s, { status: r.status, ms: r.ms, reason: r.reason, checks: r.checks, evidence: r.evidence?.length ? r.evidence : undefined });
+          if (!s || r.status === "not-selected") continue;
+          Object.assign(s, { status: r.status, ms: r.ms, reason: r.reason, checks: r.checks, evidence: r.evidence?.length ? r.evidence : undefined, ...(phaseNo > 1 ? { phase: phaseNo } : {}) });
         }
-        for (const s of steps) if (wanted(sft.steps.find((x) => x.id === s.id)) && s.status === "not-run") { s.status = "error"; s.reason = "selected but the driver never reached this step"; }
+        if (!run.report.restart || phaseNo >= 5) break;
+        phaseNo++;
       }
+      fs.writeFileSync(path.join(outDir, `SFT-${sft.id}.log`), log);
+      if (run.report) for (const s of steps) if (wanted(sft.steps.find((x) => x.id === s.id)) && s.status === "not-run") { s.status = "error"; s.reason = "selected but the driver never reached this step"; }
       if (!opts.keep) fs.rmSync(work, { recursive: true, force: true }); else result.workDir = work;
     }
     for (const s of steps) if (s.status === "not-run" && s.tier && s.tier !== "headless") s.status = `pending-${s.tier}`;
     if (result.status === "pass") {
       if (steps.some((s) => s.status === "fail" || s.status === "error")) result.status = "fail";
-      else if (steps.some((s) => s.status.startsWith("pending") || s.status === "not-run")) result.status = "partial";
+      else if (steps.some((s) => s.status.startsWith("pending") || s.status === "not-run" || s.status === "skip")) result.status = "partial";
     }
     result.steps = steps; result.finishedAt = new Date().toISOString();
     fs.writeFileSync(path.join(outDir, `SFT-${sft.id}.json`), JSON.stringify(result, null, 2));
