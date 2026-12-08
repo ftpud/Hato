@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | In progress — implemented and unit tested; remote and install checks in the running app remain |
 | Period | 2026-12-08 → |
-| Commits | See the INC-023 commits in Hato and Hato-plugins |
+| Commits | Hato `021373d` · Hato-plugins `19b992b` (published foundation 0.1.82) |
 | Tracking | Epic not filed yet |
 | Related docs | `docs/PLUGINS.md` (`contributes.tools`), `sdk/tools.ts` |
 
