@@ -32,6 +32,19 @@ are in `sdk/types.ts`.
 schemas, and built-in UI manifests for examples. Panels describe their title, dock and activity
 button. Settings → Side panels lets the user hide or place each button at left top, left bottom,
 right top or right bottom; choices override plugin defaults and persist in `activity-sidebar.v1`.
+`contributes.tools` lists external programs the plugin needs. Settings → Tool check looks for them
+on every machine with a project and offers to install them (`sdk/tools.ts`). Agent providers and
+language servers are listed automatically. Example:
+
+```json
+"tools": [{ "id": "git", "name": "Git", "purpose": "Changes and branches", "commands": ["git"],
+  "version": "--version", "minMajor": 2, "optional": false,
+  "packages": { "brew": "git", "apt": "git", "winget": "Git.Git" }, "url": "https://git-scm.com/downloads" }]
+```
+
+Name packages (`packages` per package manager, or `npm`), never a command line: entries with shell
+characters are dropped and Hato builds the command.
+
 Panels can publish a transient numeric beacon from their owning module with
 `ctx.state.set("<module-id>.panelBadge.<panel-id>", count)`. Both activity sidebars
 watch these keys automatically, including after plugins are enabled or reloaded.

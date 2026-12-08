@@ -122,6 +122,7 @@ workflows run in a workspace daemon (`hatod`), so they keep going when the deskt
 | [INC-020](INC-020-app-update-check/requirements.md) | App update check and rail notification | 11-29 → | In progress |
 | [INC-021](INC-021-cloud-remote-control/requirements.md) | Cloud remote control host boundary | 11-30 → | In progress |
 | [INC-022](INC-022-agent-runnable-sft/requirements.md) | Agent-runnable SFT acceptance suite | 11-30 → | In progress |
+| [INC-023](INC-023-tool-check/requirements.md) | Tool check: required programs on every machine | 12-08 → | In progress |
 
 ## Maintaining these docs
 

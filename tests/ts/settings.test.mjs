@@ -73,7 +73,7 @@ test("modules can publish multiple independent categories with identical section
     state: { get: key => values[key], watch: () => () => {} }, events: { on() {}, emit: (topic, payload) => emitted.push({ topic, payload }) }, ui: { invalidate() {} } };
   await mod.activate(ctx);
   await mod.methods.open(ctx, { module: 'two', section: 'general' });
-  assert.deepEqual(walk(mod.render(ctx)).filter(n => n.type === 'choice').map(n => n.text), ['One general', 'One advanced', 'Two general', 'Plugins']);
+  assert.deepEqual(walk(mod.render(ctx)).filter(n => n.type === 'choice').map(n => n.text), ['Tool check', 'One general', 'One advanced', 'Two general', 'Plugins']);
   const page = walk(mod.render(ctx)), toggle = page.find(n => n.type === 'switch');
   // Switches sit beside a separate label in the field row.
   assert.ok(page.some(n => n.type === 'label' && n.text === 'Two value'));
