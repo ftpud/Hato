@@ -40,3 +40,14 @@ versioned packages through an in-app marketplace.
 
 - [x] A package installs from the marketplace and activates without restart.
 - [x] App builds from source pin plugins through `plugins.lock.json`.
+
+## Follow-ups
+
+- 2026-12-10: Updated the Windows distribution's bootstrap pin from foundation 0.1.75
+  to the published experimental plugin set at `5e2d342` (foundation 0.1.84).
+  Verified all 30 module manifest and bundle hashes before packaging. This updates the
+  bootstrap baseline; existing installed plugin runtimes retain their persisted versions.
+
+- Hato-plugins `f081614` (foundation 0.1.85): Installed runtimes skip local source
+  compilation for downloaded bundles. The Modules panel keeps saved build switching
+  and directs plugin updates through Settings → Plugins.
